@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Ellipsis, Plus, Search, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,19 +7,48 @@ import { Swatch } from '@/components/swatch'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { deleteJson, patchJson, postJson, type ApiResult } from '@/lib/api'
 import { yuan } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { MARKETS, type Market, type SourcingColor, type SourcingItem } from '@/mocks/sourcing'
-import { useSaveSourcingItem, useSourcingItems } from '../../customer/sourcing/data'
+import {
+  ITEMS_KEY,
+  MARKET_NAMES,
+  MARKETS,
+  marketLabel,
+  useSourcingError,
+  useSourcingItems,
+  type SourcingColor,
+  type SourcingItem,
+} from '../../customer/sourcing/data'
 import { panel } from '../styles'
 import { PageHead, Pick } from '../ui'
 
 const p = 'adminPages.sourcing'
 const SIZE_PRESETS = ['F', 'S', 'M', 'L', 'XL']
 const PAGE_SIZE = 5
+const MAX_PHOTOS = 3
 
-type Form = Omit<SourcingItem, 'id' | 'price'> & { id?: string; price: string }
-const EMPTY: Form = { code: '', market: 'wanjia', shop: '', sizes: [], colors: [], price: '', moq: '', lead: '', memo: '', photos: 0 }
+type Photo = { id: string; url: string }
+type Form = {
+  id?: string
+  code: string
+  /** 시장 이름 (BE에 그대로 저장) */
+  market: string
+  shop: string
+  sizes: string[]
+  colors: SourcingColor[]
+  price: string
+  moq: string
+  lead: string
+  memo: string
+  /** 저장된 사진 (수정 중일 때) */
+  photos: Photo[]
+  /** 판매 중 여부 (수정할 때 그대로 유지) */
+  active: boolean
+  /** 새 품목에 올릴 사진. 등록한 뒤 업로드한다 */
+  files: { file: File; url: string }[]
+}
+const EMPTY: Form = { code: '', market: MARKET_NAMES.wanjia, shop: '', sizes: [], colors: [], price: '', moq: '', lead: '', memo: '', active: true, photos: [], files: [] }
 
 function Row({ label, sub, children }: { label: string; sub?: string; children: ReactNode }) {
   return (
@@ -56,15 +86,31 @@ function Chip({ active, onClick, children, onRemove, removeLabel }: { active?: b
   )
 }
 
+const upload = (productId: string, file: File) => {
+  const body = new FormData()
+  body.append('file', file)
+  return postJson<Photo>(`/api/admin/purchase/products/${productId}/images`, body)
+}
+
 /** 왼쪽: 품목 등록·수정 폼 */
 function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) => void; onReset: () => void }) {
   const { t } = useTranslation()
-  const save = useSaveSourcingItem()
+  const queryClient = useQueryClient()
+  const onError = useSourcingError()
   const [sizeInput, setSizeInput] = useState('')
   const [colorName, setColorName] = useState('')
   const [colorHex, setColorHex] = useState('#1f2430')
+  const [busy, setBusy] = useState(false)
   const editing = !!form.id
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ITEMS_KEY })
+  /** 실패하면 문구를 띄우고 null */
+  const call = async <T,>(req: Promise<ApiResult<T>>) => {
+    const res = await req
+    if (res.ok) return res.data
+    onError(new Error(res.code))
+    return null
+  }
 
   const toggleSize = (s: string) => set('sizes', form.sizes.includes(s) ? form.sizes.filter((x) => x !== s) : [...form.sizes, s])
   const addSize = () => {
@@ -79,17 +125,57 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
     setColorName('')
   }
 
-  // TODO(API): 품목 등록·수정, 사진 업로드
-  const submit = (asNew: boolean) => {
+  // 수정 중인 품목은 사진을 바로 올리고 지운다. 새 품목은 등록할 때 함께 올린다
+  const addPhoto = async (file: File) => {
+    if (!editing) return set('files', [...form.files, { file, url: URL.createObjectURL(file) }])
+    setBusy(true)
+    const photo = await call(upload(form.id!, file))
+    setBusy(false)
+    if (photo) {
+      set('photos', [...form.photos, photo])
+      refresh()
+    }
+  }
+  const removePhoto = async (i: number) => {
+    if (!editing) return set('files', form.files.filter((_, n) => n !== i))
+    const photo = form.photos[i]
+    if (await call(deleteJson(`/api/admin/purchase/products/${form.id}/images/${photo.id}`)) === null) return
+    set('photos', form.photos.filter((x) => x.id !== photo.id))
+    refresh()
+  }
+  const shown = editing ? form.photos.map((x) => x.url) : form.files.map((x) => x.url)
+
+  const submit = async (asNew: boolean) => {
     const price = Number(form.price)
     if (!form.code.trim() || !form.shop.trim() || !form.sizes.length || !form.colors.length || !price) {
       return toast.error(t(`${p}.required`))
     }
-    const item: SourcingItem = { ...form, id: asNew || !form.id ? `s${Date.now()}` : form.id, price, code: form.code.trim(), shop: form.shop.trim() }
-    save(item)
-    toast.success(t(asNew ? `${p}.registered` : `${p}.updated`, { code: item.code }))
+    const body = {
+      market: form.market,
+      shopNumber: form.shop.trim(),
+      productNumber: form.code.trim(),
+      unitPrice: price.toFixed(2),
+      sizes: form.sizes,
+      colors: form.colors,
+      moq: Number(form.moq) || 1,
+      leadTime: form.lead.trim() || null,
+      memo: form.memo.trim() || null,
+    }
+    setBusy(true)
+    const saved = asNew || !form.id
+      ? await call(postJson<{ id: string }>('/api/admin/purchase/products', { ...body, active: true }))
+      : // BE PATCH는 빠진 moq·active를 기본값(1·판매 중)으로 덮어쓴다. 현재 값을 항상 같이 보낸다
+        await call(patchJson<{ id: string }>(`/api/admin/purchase/products/${form.id}`, { ...body, active: form.active }))
+    // 새 품목 사진은 등록된 다음 순서대로 올린다 (첫 장이 대표)
+    if (saved && (asNew || !form.id)) for (const f of form.files) await call(upload(saved.id, f.file))
+    setBusy(false)
+    if (!saved) return
+    await refresh()
+    toast.success(t(asNew ? `${p}.registered` : `${p}.updated`, { code: body.productNumber }))
     onReset()
   }
+
+  const marketOptions = [...new Set([...MARKETS.map((m) => MARKET_NAMES[m]), form.market])].map((name) => ({ value: name, label: marketLabel(t, name) }))
 
   return (
     <section className={cn(panel, 'p-5', editing && 'ring-2 ring-primary')}>
@@ -103,27 +189,36 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
           {t(`${p}.photos`)} <span className="text-xs font-normal text-muted-foreground">{t(`${p}.photosHint`)}</span>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {Array.from({ length: form.photos }, (_, i) => (
-            <div key={i} className="relative flex aspect-[4/3] items-center justify-center rounded-xl bg-muted text-xs text-subtle-foreground">
+          {shown.map((url, i) => (
+            <div key={url} className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted">
+              <img src={url} alt={t(`${p}.photoN`, { n: i + 1 })} className="size-full object-cover" />
               {i === 0 && <span className="absolute top-2 left-2 rounded bg-foreground px-1.5 py-0.5 text-[10px] font-bold text-background">{t(`${p}.cover`)}</span>}
-              {t(`${p}.photoN`, { n: i + 1 })}
               <button
                 type="button"
                 aria-label={t(`${p}.removePhoto`)}
-                onClick={() => set('photos', form.photos - 1)}
+                onClick={() => removePhoto(i)}
                 className="absolute top-2 right-2 rounded-full bg-foreground/60 p-0.5 text-background hover:bg-foreground"
               >
                 <X className="size-3" />
               </button>
             </div>
           ))}
-          {form.photos < 3 && (
-            // TODO(API): 실제 업로드. 지금은 장수만 늘린다
+          {shown.length < MAX_PHOTOS && (
             <label className="flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed text-[13px] text-primary hover:bg-muted/50">
               <Plus className="size-4" />
               <span className="font-semibold">{t(`${p}.addPhoto`)}</span>
               <span className="text-[11px] text-muted-foreground">{t(`${p}.dropHint`)}</span>
-              <input type="file" accept="image/*" className="sr-only" onChange={(e) => { if (e.target.files?.length) set('photos', Math.min(3, form.photos + 1)); e.target.value = '' }} />
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) addPhoto(file)
+                  e.target.value = ''
+                }}
+              />
             </label>
           )}
         </div>
@@ -131,7 +226,7 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
 
       <Row label={t(`${p}.market`)}>
         <div className="grid gap-2 sm:grid-cols-2">
-          <Pick label={t(`${p}.market`)} value={form.market} onChange={(v) => set('market', v as Market)} options={MARKETS.map((m) => ({ value: m, label: t(`sourcing.markets.${m}`) }))} />
+          <Pick label={t(`${p}.market`)} value={form.market} onChange={(v) => set('market', v)} options={marketOptions} />
           <div className="relative">
             <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[13px] text-muted-foreground">{t(`${p}.shop`)}</span>
             <Input className="h-10 text-right font-bold" value={form.shop} onChange={(e) => set('shop', e.target.value)} placeholder="3F221" aria-label={t(`${p}.shop`)} />
@@ -153,7 +248,7 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
       </Row>
       <Row label={t(`${p}.colors`)}>
         <div className="flex flex-wrap items-center gap-1.5">
-          {form.colors.map((c: SourcingColor) => (
+          {form.colors.map((c) => (
             <Chip key={c.name} active removeLabel={t(`${p}.removeColor`, { name: c.name })} onRemove={() => set('colors', form.colors.filter((x) => x.name !== c.name))}>
               <Swatch hex={c.hex} /> {c.name}
             </Chip>
@@ -173,18 +268,18 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
       </Row>
       <Row label={t(`${p}.moqLead`)} sub={t(`${p}.optional`)}>
         <div className="grid gap-2 sm:grid-cols-2">
-          <Input className="h-10" value={form.moq ?? ''} onChange={(e) => set('moq', e.target.value)} placeholder={t(`${p}.moqPlaceholder`)} aria-label="MOQ" />
-          <Input className="h-10" value={form.lead ?? ''} onChange={(e) => set('lead', e.target.value)} placeholder={t(`${p}.leadPlaceholder`)} aria-label={t(`${p}.moqLead`)} />
+          <Input className="h-10" inputMode="numeric" value={form.moq} onChange={(e) => set('moq', e.target.value.replace(/\D/g, ''))} placeholder={t(`${p}.moqPlaceholder`)} aria-label="MOQ" />
+          <Input className="h-10" value={form.lead} onChange={(e) => set('lead', e.target.value)} placeholder={t(`${p}.leadPlaceholder`)} aria-label={t(`${p}.moqLead`)} />
         </div>
       </Row>
       <Row label={t(`${p}.memo`)} sub={t(`${p}.memoSub`)}>
-        <Input className="h-10" value={form.memo ?? ''} onChange={(e) => set('memo', e.target.value)} placeholder={t(`${p}.memoPlaceholder`)} />
+        <Input className="h-10" value={form.memo} onChange={(e) => set('memo', e.target.value)} placeholder={t(`${p}.memoPlaceholder`)} />
       </Row>
 
       <div className="grid grid-cols-3 gap-2 border-t pt-4">
         <Button variant="outline" className="h-12" onClick={onReset}>{t('adminPages.cancel')}</Button>
-        <Button variant="outline" className="h-12" disabled={!editing} onClick={() => submit(false)}>{t(`${p}.saveEdit`)}</Button>
-        <Button className="h-12 font-bold" onClick={() => submit(true)}>{t(`${p}.register`)}</Button>
+        <Button variant="outline" className="h-12" disabled={!editing || busy} onClick={() => submit(false)}>{t(`${p}.saveEdit`)}</Button>
+        <Button className="h-12 font-bold" disabled={busy} onClick={() => submit(true)}>{t(`${p}.register`)}</Button>
       </div>
     </section>
   )
@@ -193,17 +288,18 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
 /** 사입 품목 등록: 왼쪽 등록 폼, 오른쪽 등록된 품목(고객 사입 화면에 그대로 공개) */
 export default function SourcingItems() {
   const { t } = useTranslation()
-  const { data: items = [] } = useSourcingItems()
+  const { data: items = [] } = useSourcingItems(true)
   const [form, setForm] = useState<Form>(EMPTY)
   const [query, setQuery] = useState('')
-  const [market, setMarket] = useState<Market | 'all'>('all')
+  const [market, setMarket] = useState<string>('all')
   const [page, setPage] = useState(1)
 
   const q = query.trim().toLowerCase()
-  const rows = items.filter((i) => (market === 'all' || i.market === market) && (!q || [i.code, i.shop, t(`sourcing.markets.${i.market}`)].some((v) => v.toLowerCase().includes(q))))
+  const rows = items.filter((i) => (market === 'all' || i.market === market) && (!q || [i.code, i.shop, i.market].some((v) => v.toLowerCase().includes(q))))
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-  const edit = (i: SourcingItem) => setForm({ ...i, price: String(i.price), moq: i.moq ?? '', lead: i.lead ?? '', memo: i.memo ?? '' })
+  const edit = (i: SourcingItem) =>
+    setForm({ id: i.id, code: i.code, market: i.market, shop: i.shop, sizes: i.sizes, colors: i.colors, price: String(i.price), moq: String(i.moq), lead: i.lead ?? '', memo: i.memo ?? '', active: i.active, photos: i.photos, files: [] })
 
   return (
     <div>
@@ -227,11 +323,14 @@ export default function SourcingItems() {
               <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1) }} placeholder={t(`${p}.searchPlaceholder`)} aria-label={t('adminPages.search')} className="h-10 pl-9" />
             </div>
-            {(['all', ...MARKETS] as const).map((m) => (
-              <Chip key={m} active={market === m} onClick={() => { setMarket(m); setPage(1) }}>
-                {m === 'all' ? t('sourcing.all') : t(`sourcing.markets.${m}`)}
-              </Chip>
-            ))}
+            {(['all', ...MARKETS] as const).map((m) => {
+              const value = m === 'all' ? 'all' : MARKET_NAMES[m]
+              return (
+                <Chip key={m} active={market === value} onClick={() => { setMarket(value); setPage(1) }}>
+                  {m === 'all' ? t('sourcing.all') : t(`sourcing.markets.${m}`)}
+                </Chip>
+              )
+            })}
           </div>
           <ul className="divide-y divide-divider">
             {shown.length === 0 && <li className="py-10 text-center text-sm text-muted-foreground">{t(`${p}.empty`)}</li>}
@@ -239,14 +338,15 @@ export default function SourcingItems() {
               const current = form.id === i.id
               return (
                 <li key={i.id} className={cn('flex items-center gap-3 py-3', current && '-mx-5 bg-primary-soft/40 px-5 shadow-[inset_3px_0_0_var(--primary)]')}>
-                  <div className="relative flex size-12 shrink-0 items-center justify-center rounded-lg bg-muted text-[10px] text-subtle-foreground">
-                    {t(`${p}.cover`)}
-                    <span className="absolute right-0.5 bottom-0.5 rounded bg-foreground/70 px-1 text-[9px] text-background">{t(`${p}.photoCount`, { count: i.photos })}</span>
+                  <div className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-[10px] text-subtle-foreground">
+                    {i.photos[0] ? <img src={i.photos[0].url} alt="" className="size-full object-cover" /> : t(`${p}.cover`)}
+                    <span className="absolute right-0.5 bottom-0.5 rounded bg-foreground/70 px-1 text-[9px] text-background">{t(`${p}.photoCount`, { count: i.photos.length })}</span>
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm">
                       <b className="mr-1.5">{i.code}</b>
-                      <span className="text-xs text-muted-foreground">{t(`sourcing.markets.${i.market}`)} · {i.shop}</span>
+                      <span className="text-xs text-muted-foreground">{marketLabel(t, i.market)} · {i.shop}</span>
+                      {!i.active && <Badge variant="secondary" className="ml-1.5">{t(`${p}.inactive`)}</Badge>}
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
                       {i.colors.map((c) => c.name).join(' · ')} / {i.sizes.join(' ')}

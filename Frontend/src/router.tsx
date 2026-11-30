@@ -24,6 +24,7 @@ import AdminOrderDetail from '@/pages/admin/orders/detail'
 import IncomingOrders from '@/pages/admin/orders/incoming'
 import AdminSettings from '@/pages/admin/settings'
 import SourcingItems from '@/pages/admin/sourcing/items'
+import AdminMyInfo from '@/pages/admin/my-info'
 import ComingSoon from '@/pages/coming-soon'
 import Deposit from '@/pages/customer/deposit'
 import Factories from '@/pages/customer/factories'
@@ -87,6 +88,7 @@ export const router = createBrowserRouter([
       { path: 'orders/incoming', element: <IncomingOrders /> },
       { path: 'orders/:id', element: <AdminOrderDetail /> },
       { path: 'sourcing/items', element: <SourcingItems /> },
+      { path: 'me', element: <AdminMyInfo /> },
       // 사입 주문·입고검수는 시안을 받으면 만든다
       { path: 'sourcing/orders', element: <ComingSoon backTo="/admin" /> },
       { path: 'sourcing/inbound', element: <ComingSoon backTo="/admin" /> },

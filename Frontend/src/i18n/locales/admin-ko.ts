@@ -28,6 +28,19 @@ const adminPages = {
   roles: { SUPER: '최고관리자', MANAGER: '매니저', FINANCE: '재무 담당', VIEWER: '보기 전용' },
   /** 로그인한 계정의 BE 권한 이름 (/api/auth/me accountRole) */
   accountRoles: { SUPER_ADMIN: '수퍼관리자', ADMIN: '관리자계정' },
+  me: {
+    title: '내 정보',
+    desc: '로그인한 관리자 계정 정보와 비밀번호를 관리해요.',
+    open: '내 정보 보기',
+    name: '이름',
+    email: '이메일',
+    role: '권한',
+    permission: '할 수 있는 일',
+    permissions: {
+      SUPER_ADMIN: '관리자 화면 전체 + 관리자 권한 관리',
+      ADMIN: '관리자 화면 (수퍼관리자 전용 메뉴 제외)',
+    },
+  },
 
   home: {
     greeting: '안녕하세요, {{name}}님',
@@ -331,6 +344,7 @@ const adminPages = {
     cover: '대표',
     photoN: '사진 {{n}}',
     photoCount: '{{count}}장',
+    inactive: '판매 중지',
     removePhoto: '사진 삭제',
     addPhoto: '사진 추가',
     dropHint: '끌어다 놓기',
@@ -348,7 +362,7 @@ const adminPages = {
     priceSub: '수수료 포함',
     moqLead: 'MOQ · 납기',
     optional: '선택',
-    moqPlaceholder: 'MOQ 예: 10장',
+    moqPlaceholder: 'MOQ (장) 예: 10',
     leadPlaceholder: '예상 납기 예: 3~5일',
     memo: '메모',
     memoSub: '선택 · 손님에게 보임',

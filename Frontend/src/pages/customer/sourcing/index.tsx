@@ -11,8 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { yuan } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { MARKETS, type Market, type SourcingItem } from '@/mocks/sourcing'
-import { newLineId, useCart, useSetCart, useSourcingItems } from './data'
+import { MARKET_NAMES, MARKETS, marketLabel, useCart, useCartActions, useSourcingItems, variantOf, type Market, type SourcingItem } from './data'
 
 function Pills<T extends string>({ label, options, value, onChange, render }: {
   label: string
@@ -46,24 +45,23 @@ function Pills<T extends string>({ label, options, value, onChange, render }: {
 function AddDialog({ item, onClose }: { item: SourcingItem; onClose: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const setCart = useSetCart()
+  const { data: cart = [] } = useCart()
+  const cartActions = useCartActions()
   const [color, setColor] = useState(item.colors[0].name)
   const [size, setSize] = useState(item.sizes[0])
-  const [qty, setQty] = useState(10)
+  const [qty, setQty] = useState(Math.max(item.moq, 1))
+  const [busy, setBusy] = useState(false)
 
-  const add = () => {
-    setCart((cart) => {
-      const entry = cart.find((e) => e.itemId === item.id)
-      if (!entry) return [...cart, { itemId: item.id, checked: true, note: '', lines: [{ id: newLineId(), color, size, qty, checked: true }] }]
-      return cart.map((e) => {
-        if (e !== entry) return e
-        const same = e.lines.find((l) => l.color === color && l.size === size)
-        const lines = same
-          ? e.lines.map((l) => (l === same ? { ...l, qty: l.qty + qty, checked: true } : l))
-          : [...e.lines, { id: newLineId(), color, size, qty, checked: true }]
-        return { ...e, checked: true, lines }
-      })
-    })
+  // 같은 컬러·사이즈가 이미 담겨 있으면 수량을 더한다 (BE는 수량을 덮어쓰므로 합친 값을 보낸다)
+  const add = async () => {
+    const variant = variantOf(item, color, size)
+    if (!variant) return
+    const entry = cart.find((e) => e.itemId === item.id)
+    const prior = entry?.lines.find((l) => l.variantId === variant.id)
+    setBusy(true)
+    const ok = await cartActions.run(cartActions.put(variant.id, (prior?.qty ?? 0) + qty, entry?.note))
+    setBusy(false)
+    if (!ok) return
     toast.success(t('sourcing.added', { code: item.code }), { action: { label: t('sourcing.viewCart'), onClick: () => navigate('/sourcing/cart') } })
     onClose()
   }
@@ -74,7 +72,7 @@ function AddDialog({ item, onClose }: { item: SourcingItem; onClose: () => void 
         <DialogHeader>
           <DialogTitle>{item.code}</DialogTitle>
           <DialogDescription>
-            {t(`sourcing.markets.${item.market}`)} · {item.shop} · {yuan(item.price)}
+            {marketLabel(t, item.market)} · {item.shop} · {yuan(item.price)}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -90,7 +88,7 @@ function AddDialog({ item, onClose }: { item: SourcingItem; onClose: () => void 
           <div className="mr-auto self-center text-sm">
             {t('sourcing.amount')} <b className="tabular-nums">{yuan(item.price * qty)}</b>
           </div>
-          <Button className="h-10 px-5 font-semibold" onClick={add}>
+          <Button className="h-10 px-5 font-semibold" onClick={add} disabled={busy || !variantOf(item, color, size)}>
             <ShoppingCart /> {t('sourcing.addToCart')}
           </Button>
         </DialogFooter>
@@ -109,11 +107,12 @@ export default function Sourcing() {
   const [adding, setAdding] = useState<SourcingItem | null>(null)
 
   const q = query.trim().toLowerCase()
-  const rows = items.filter((i) => (market === 'all' || i.market === market) && (!q || [i.code, i.shop].some((v) => v.toLowerCase().includes(q))))
+  const inMarket = (i: SourcingItem, m: Market | 'all') => m === 'all' || i.market === MARKET_NAMES[m]
+  const rows = items.filter((i) => inMarket(i, market) && (!q || [i.code, i.shop].some((v) => v.toLowerCase().includes(q))))
   const chips = (['all', ...MARKETS] as const).map((m) => ({
     value: m,
     label: m === 'all' ? t('sourcing.all') : t(`sourcing.markets.${m}`),
-    count: items.filter((i) => m === 'all' || i.market === m).length,
+    count: items.filter((i) => inMarket(i, m)).length,
   }))
 
   return (
@@ -142,17 +141,21 @@ export default function Sourcing() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {rows.map((i) => (
             <article key={i.id} className="flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border">
-              <div className="flex aspect-[4/3] flex-col items-center justify-center gap-1 bg-muted text-xs text-subtle-foreground">
-                <ImageIcon className="size-5" />
-                {t('products.photo')}
-              </div>
+              {i.photos[0] ? (
+                <img src={i.photos[0].url} alt={i.code} loading="lazy" className="aspect-[4/3] w-full bg-muted object-cover" />
+              ) : (
+                <div className="flex aspect-[4/3] flex-col items-center justify-center gap-1 bg-muted text-xs text-subtle-foreground">
+                  <ImageIcon className="size-5" />
+                  {t('products.photo')}
+                </div>
+              )}
               <div className="flex flex-1 flex-col gap-2.5 p-4">
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
                     <h2 className="text-[15px] font-bold">{i.code}</h2>
                     <b className="tabular-nums">{yuan(i.price)}</b>
                   </div>
-                  <div className="text-xs text-muted-foreground">{t(`sourcing.markets.${i.market}`)} · {i.shop}</div>
+                  <div className="text-xs text-muted-foreground">{marketLabel(t, i.market)} · {i.shop}</div>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                   {i.colors.map((c) => (
@@ -161,7 +164,7 @@ export default function Sourcing() {
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {t('sourcing.size')} {i.sizes.join(' · ')}
-                  {i.moq && ` · MOQ ${i.moq}`}
+                  {i.moq > 1 && ` · MOQ ${i.moq}`}
                   {i.lead && ` · ${t('sourcing.lead', { lead: i.lead })}`}
                 </div>
                 {i.memo && <p className="text-xs text-foreground/80">{i.memo}</p>}

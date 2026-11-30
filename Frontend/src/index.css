@@ -186,6 +186,25 @@
   html {
     @apply font-sans;
   }
+  /* Tailwind 4는 버튼 커서를 기본(화살표)으로 둔다. 누를 수 있는 것은 손가락, 막힌 것은 금지 표시 */
+  button,
+  [role='button'],
+  [role='tab'],
+  [role='radio'],
+  [role='option'],
+  [role='menuitem'],
+  summary,
+  label:has(> input[type='file']),
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='color'],
+  select {
+    cursor: pointer;
+  }
+  :is(button, [role='button'], input, select):disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
 }
 
 /* 중국어: Pretendard에는 한자가 없어서 중국어 폰트를 바로 다음에 둔다 (한국어 폰트의 한자 모양을 피함) */

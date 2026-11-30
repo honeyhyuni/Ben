@@ -289,6 +289,20 @@ const zh: Messages = {
   },
   adminPages,
   sourcing: {
+    errors: {
+      PRODUCT_UNAVAILABLE: '有商品已停售，请检查购物车。',
+      MOQ_NOT_MET: '有商品低于最小起订量（MOQ）。',
+      PRICE_CHANGED: '价格已变动，请确认金额后重新下单。',
+      INSUFFICIENT_BALANCE: '预存款不足，请充值后再下单。',
+      IDEMPOTENCY_CONFLICT: '该订单正在处理中，请稍后查看。',
+      CART_LIMIT: '购物车最多可放 500 行。',
+      DUPLICATE_PRODUCT: '已存在相同市场、档口号和货号的商品。',
+      VARIANT_LIMIT: '颜色×尺码组合最多 500 个。',
+      IMAGE_LIMIT: '无法再上传照片。',
+      INVALID_IMAGE: '仅支持 5MB 以内的 JPEG、PNG、WebP 照片。',
+      VALIDATION_ERROR: '请检查输入内容。',
+      default: '处理失败，请稍后再试。',
+    },
     desc: 'BEN 代您在中国批发市场采购的商品。加入购物车后一次下单。',
     all: '全部',
     markets: { wanjia: '万佳', baima: '白马', sishanhang: '十三行', shahe: '沙河' },
@@ -306,6 +320,7 @@ const zh: Messages = {
     decrease: '减少数量',
     increase: '增加数量',
     cartPage: {
+      unavailable: '该选项已停售，无法下单',
       desc: '确认购物车中的商品并下单。只会订购已勾选的商品。',
       addMore: '继续选购',
       empty: '购物车是空的。',

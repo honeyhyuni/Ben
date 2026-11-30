@@ -298,6 +298,20 @@ const en: Messages = {
   },
   adminPages,
   sourcing: {
+    errors: {
+      PRODUCT_UNAVAILABLE: 'Some items are no longer sold. Please check your cart.',
+      MOQ_NOT_MET: 'Some items are below the minimum order quantity (MOQ).',
+      PRICE_CHANGED: 'Prices changed. Please check the total and order again.',
+      INSUFFICIENT_BALANCE: 'Not enough deposit. Please top up and try again.',
+      IDEMPOTENCY_CONFLICT: 'This order is already being processed. Please check shortly.',
+      CART_LIMIT: 'Your cart can hold up to 500 lines.',
+      DUPLICATE_PRODUCT: 'An item with the same market, shop and code already exists.',
+      VARIANT_LIMIT: 'Up to 500 color × size combinations.',
+      IMAGE_LIMIT: 'No more photos can be added.',
+      INVALID_IMAGE: 'Only JPEG, PNG or WebP photos up to 5MB.',
+      VALIDATION_ERROR: 'Please check what you entered.',
+      default: "Couldn't complete this. Please try again shortly.",
+    },
     desc: 'Items BEN buys for you at Chinese wholesale markets. Add to cart and order at once.',
     all: 'All',
     markets: { wanjia: 'Wanjia', baima: 'Baima', sishanhang: 'Shisanhang', shahe: 'Shahe' },
@@ -315,6 +329,7 @@ const en: Messages = {
     decrease: 'Decrease quantity',
     increase: 'Increase quantity',
     cartPage: {
+      unavailable: 'This option is no longer sold',
       desc: 'Review your cart and order. Only checked items are ordered.',
       addMore: 'Add more items',
       empty: 'Your cart is empty.',

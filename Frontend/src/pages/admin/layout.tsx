@@ -1,7 +1,7 @@
 import { Bell, Menu, Search, Settings } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, Outlet } from 'react-router'
+import { Link, Navigate, Outlet } from 'react-router'
 import { toast } from 'sonner'
 import { Logo } from '@/components/layout/sidebar'
 import { SettingsDialog } from '@/components/layout/settings-dialog'
@@ -38,10 +38,10 @@ export default function AdminLayout() {
   }
 
   const userCard = (
-    <button
-      type="button"
-      onClick={() => setSettingsOpen(true)}
-      aria-label={t('nav.openSettings')}
+    <Link
+      to="/admin/me"
+      onClick={() => setMenuOpen(false)}
+      aria-label={t('adminPages.me.open')}
       className="flex w-full items-center gap-2.5 rounded-xl bg-muted p-2.5 text-left transition-colors hover:bg-accent"
     >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-bold text-background">
@@ -51,7 +51,7 @@ export default function AdminLayout() {
         <span className="block truncate text-sm font-semibold">{me?.name}</span>
         <span className="block truncate text-xs text-muted-foreground">{me?.isAdmin && t(`adminPages.accountRoles.${me.accountRole as 'SUPER_ADMIN' | 'ADMIN'}`)}</span>
       </span>
-    </button>
+    </Link>
   )
 
   // 관리자 화면은 수퍼관리자·관리자계정만. 로그인이 풀렸으면 관리자 로그인으로, 고객 계정은 고객 홈으로

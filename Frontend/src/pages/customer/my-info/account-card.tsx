@@ -13,7 +13,8 @@ import { useSaveMyInfo, type MyInfo } from './data'
 import { DialogForm, EditButton, InfoRow } from './info-parts'
 import { passwordSchema, type PasswordForm } from './schema'
 
-export function AccountCard({ account }: { account: MyInfo['account'] }) {
+/** reloginTo: 비밀번호를 바꾼 뒤 다시 로그인할 화면 (관리자는 관리자 로그인 탭) */
+export function AccountCard({ account, reloginTo = '/login' }: { account: MyInfo['account']; reloginTo?: string }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const save = useSaveMyInfo()
@@ -24,7 +25,7 @@ export function AccountCard({ account }: { account: MyInfo['account'] }) {
     // BE가 세션을 끊으므로 새 비밀번호로 다시 로그인
     setOpen(false)
     toast.success(t('myInfo.account.relogin'))
-    navigate('/login', { replace: true })
+    navigate(reloginTo, { replace: true })
   }
 
   return (

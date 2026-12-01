@@ -287,6 +287,20 @@ const ko = {
   },
   adminPages,
   sourcing: {
+    errors: {
+      PRODUCT_UNAVAILABLE: '판매가 중지된 상품이 있어요. 장바구니를 확인해 주세요.',
+      MOQ_NOT_MET: '최소 주문 수량(MOQ)보다 적게 담은 상품이 있어요.',
+      PRICE_CHANGED: '가격이 바뀌었어요. 금액을 확인하고 다시 주문해 주세요.',
+      INSUFFICIENT_BALANCE: '예치금이 부족해요. 충전 후 다시 주문해 주세요.',
+      IDEMPOTENCY_CONFLICT: '같은 주문을 처리하고 있어요. 잠시 후 확인해 주세요.',
+      CART_LIMIT: '장바구니에는 500줄까지 담을 수 있어요.',
+      DUPLICATE_PRODUCT: '이미 같은 시장·가게번호·품번으로 등록된 품목이 있어요.',
+      VARIANT_LIMIT: '컬러×사이즈 조합은 500개까지 등록할 수 있어요.',
+      IMAGE_LIMIT: '사진은 더 올릴 수 없어요.',
+      INVALID_IMAGE: 'JPEG, PNG, WebP 사진만 올릴 수 있어요 (5MB 이하).',
+      VALIDATION_ERROR: '입력한 내용을 다시 확인해 주세요.',
+      default: '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
+    },
     desc: 'BEN이 중국 도매시장에서 대신 사 오는 상품이에요. 담아서 한 번에 주문하세요.',
     all: '전체',
     markets: { wanjia: '완지아', baima: '바이마', sishanhang: '스싼항', shahe: '사허' },
@@ -304,6 +318,7 @@ const ko = {
     decrease: '수량 줄이기',
     increase: '수량 늘리기',
     cartPage: {
+      unavailable: '판매가 중지된 옵션이라 주문할 수 없어요',
       desc: '담아둔 상품을 한 번에 확인하고 주문하세요. 체크한 상품만 주문돼요.',
       addMore: '상품 더 담기',
       empty: '장바구니가 비어 있어요.',

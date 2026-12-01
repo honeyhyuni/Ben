@@ -1,31 +1,166 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { initialCart, sourcingItems, type CartEntry, type SourcingItem } from '@/mocks/sourcing'
+import type { ParseKeys, TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { deleteJson, getJson, putJson, type ApiResult } from '@/lib/api'
 
-const ITEMS_KEY = ['sourcing', 'items']
-const CART_KEY = ['sourcing', 'cart']
-// mock이라 다시 불러오면 바꾼 내용이 되살아난다. 캐시를 계속 유지
-const keep = { staleTime: Infinity, gcTime: Infinity }
+// 사입 API (BE docs/purchase-api.md). 금액은 CNY 소수 둘째 자리 문자열로 오간다
 
-// TODO(API): 사입 품목 목록 (관리자 등록 = 고객 공개)
-export const useSourcingItems = () => useQuery({ queryKey: ITEMS_KEY, queryFn: async () => sourcingItems, ...keep })
-
-// TODO(API): 장바구니 조회·저장
-export const useCart = () => useQuery({ queryKey: CART_KEY, queryFn: async () => initialCart, ...keep })
-
-/** 관리자 품목 등록·수정. 고객 사입 화면이 같은 캐시를 본다 */
-export function useSaveSourcingItem() {
-  const qc = useQueryClient()
-  return (item: SourcingItem) =>
-    qc.setQueryData<SourcingItem[]>(ITEMS_KEY, (list = []) =>
-      list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [item, ...list],
-    )
+/** 시장은 BE에 한글 이름 그대로 저장한다. 화면은 key로 번역 */
+export const MARKETS = ['wanjia', 'baima', 'sishanhang', 'shahe'] as const
+export type Market = (typeof MARKETS)[number]
+export const MARKET_NAMES: Record<Market, string> = { wanjia: '완지아', baima: '바이마', sishanhang: '스싼항', shahe: '사허' }
+export const marketKey = (name: string) => MARKETS.find((m) => MARKET_NAMES[m] === name)
+export const marketLabel = (t: TFunction, name: string) => {
+  const key = marketKey(name)
+  return key ? t(`sourcing.markets.${key}`) : name
 }
 
-/** 장바구니 전체를 바꾼다 (담기·수정·삭제·주문 후 비우기) */
-export function useSetCart() {
-  const qc = useQueryClient()
-  return (fn: (cart: CartEntry[]) => CartEntry[]) => qc.setQueryData<CartEntry[]>(CART_KEY, (cart = []) => fn(cart))
+type ApiVariant = { id: string; color: string; colorHex: string | null; size: string; active: boolean }
+type ApiProduct = {
+  id: string
+  market: string
+  shopNumber: string
+  productNumber: string
+  unitPrice: string
+  moq: number
+  leadTime: string | null
+  memo: string | null
+  active: boolean
+  variants: ApiVariant[]
+  images: { id: string; url: string }[]
+}
+type Page<T> = { items: T[]; total: number; page: number; pageSize: number }
+
+export type SourcingColor = { name: string; hex: string }
+export type SourcingItem = {
+  id: string
+  /** 품번 (예: 22001#) */
+  code: string
+  /** 시장 이름 (예: 완지아) */
+  market: string
+  /** 가게번호 (예: 3F221) */
+  shop: string
+  sizes: string[]
+  colors: SourcingColor[]
+  /** 단가 (위안, 수수료 포함). price는 화면 계산용, unitPrice는 BE 원문 */
+  price: number
+  unitPrice: string
+  moq: number
+  lead?: string
+  memo?: string
+  /** 사진. 1번이 대표 */
+  photos: { id: string; url: string }[]
+  active: boolean
+  variants: ApiVariant[]
 }
 
-let seq = 0
-export const newLineId = () => `n${Date.now()}${seq++}`
+const SIZE_ORDER = ['F', 'XS', 'S', 'M', 'L', 'XL', 'XXL']
+const sizeRank = (s: string) => (SIZE_ORDER.includes(s) ? SIZE_ORDER.indexOf(s) : SIZE_ORDER.length)
+
+function toItem(p: ApiProduct): SourcingItem {
+  const colors = new Map<string, string>()
+  for (const v of p.variants) if (!colors.has(v.color)) colors.set(v.color, v.colorHex ?? '#cccccc')
+  return {
+    id: p.id,
+    code: p.productNumber,
+    market: p.market,
+    shop: p.shopNumber,
+    sizes: [...new Set(p.variants.map((v) => v.size))].sort((a, b) => sizeRank(a) - sizeRank(b) || a.localeCompare(b)),
+    colors: [...colors].map(([name, hex]) => ({ name, hex })),
+    price: Number(p.unitPrice),
+    unitPrice: p.unitPrice,
+    moq: p.moq,
+    lead: p.leadTime ?? undefined,
+    memo: p.memo ?? undefined,
+    photos: p.images,
+    active: p.active,
+    variants: p.variants,
+  }
+}
+
+export const variantOf = (item: SourcingItem, color: string, size: string) => item.variants.find((v) => v.color === color && v.size === size)
+
+async function must<T>(call: Promise<ApiResult<T>>) {
+  const res = await call
+  if (!res.ok) throw Object.assign(new Error(res.code), { status: res.status })
+  return res.data
+}
+
+export const ITEMS_KEY = ['sourcing', 'items']
+export const CART_KEY = ['sourcing', 'cart']
+
+/**
+ * 사입 상품 목록. admin이면 판매 중지 상품까지 (운영자 API).
+ * ponytail: 한 번에 100개까지만 받아 화면에서 거른다. 상품이 100개를 넘으면 서버 검색·페이지로 바꾼다
+ */
+export const useSourcingItems = (admin = false) =>
+  useQuery({
+    queryKey: [...ITEMS_KEY, admin ? 'admin' : 'customer'],
+    queryFn: async () => {
+      const data = await must(getJson<Page<ApiProduct>>(`/api/${admin ? 'admin/' : ''}purchase/products?pageSize=100`))
+      return data.items.map(toItem)
+    },
+  })
+
+// 장바구니: BE는 컬러·사이즈 조합(variant)별 한 줄. 화면은 상품별로 묶는다
+type ApiCartItem = { id: string; quantity: number; note: string; available: boolean; amount: string; variant: ApiVariant; product: ApiProduct }
+export type CartLine = { id: string; variantId: string; color: string; size: string; qty: number; available: boolean }
+/** product: 판매 중지돼 목록에 없는 상품도 장바구니에서 보여주고 지울 수 있게 기본 정보를 같이 둔다 */
+export type CartEntry = { itemId: string; note: string; lines: CartLine[]; product: { code: string; market: string; shop: string; active: boolean } }
+
+export const useCart = () =>
+  useQuery({
+    queryKey: CART_KEY,
+    queryFn: async () => {
+      const data = await must(getJson<{ items: ApiCartItem[] }>('/api/purchase/cart'))
+      const entries = new Map<string, CartEntry>()
+      for (const row of data.items) {
+        const p = row.product
+        const entry = entries.get(p.id) ?? { itemId: p.id, note: row.note, lines: [], product: { code: p.productNumber, market: p.market, shop: p.shopNumber, active: p.active } }
+        entry.lines.push({ id: row.id, variantId: row.variant.id, color: row.variant.color, size: row.variant.size, qty: row.quantity, available: row.available })
+        entries.set(row.product.id, entry)
+      }
+      // BE는 줄을 무작위 id 순으로 준다. 다시 읽어도 자리가 바뀌지 않게 품번, 컬러, 사이즈 순으로 고정
+      const list = [...entries.values()].sort((a, b) => a.product.code.localeCompare(b.product.code))
+      for (const e of list) e.lines.sort((a, b) => a.color.localeCompare(b.color) || sizeRank(a.size) - sizeRank(b.size) || a.size.localeCompare(b.size))
+      return list
+    },
+  })
+
+/** BE 에러 코드를 화면 문구로 */
+export function useSourcingError() {
+  const { t, i18n } = useTranslation()
+  return (error: unknown) => {
+    const key = `sourcing.errors.${(error as Error).message}`
+    toast.error(t(i18n.exists(key) ? (key as ParseKeys) : 'sourcing.errors.default'))
+  }
+}
+
+/** 장바구니 쓰기. 끝나면 장바구니를 다시 읽는다. 실패하면 문구를 띄우고 false */
+export function useCartActions() {
+  const queryClient = useQueryClient()
+  const onError = useSourcingError()
+  /** 요청을 순서대로 보낸다 (컬러 바꾸기 = 새 조합 저장 후 이전 줄 삭제) */
+  const run = async (...calls: (() => Promise<ApiResult<unknown>>)[]) => {
+    try {
+      for (const call of calls) await must(call())
+      return true
+    } catch (e) {
+      onError(e)
+      return false
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: CART_KEY })
+    }
+  }
+  return {
+    /** 수량은 더하기가 아니라 그 값으로 설정 */
+    put: (variantId: string, quantity: number, note = '') => () => putJson('/api/purchase/cart/items', { variantId, quantity, note }),
+    remove: (id: string) => () => deleteJson(`/api/purchase/cart/items/${id}`),
+    run,
+  }
+}
+
+/** 금액 문자열(소수 둘째 자리)을 정수 1/100 위안으로. 합계를 BE와 똑같이 맞추려고 정수로 계산 */
+export const cents = (v: string) => Math.round(Number(v) * 100)
+export const fromCents = (c: number) => (c / 100).toFixed(2)

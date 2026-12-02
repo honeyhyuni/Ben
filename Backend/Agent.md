@@ -1,5 +1,10 @@
 # BEN Backend Agent Notes
 
+## 2026-12-02 연월별 파일 경로
+- 신규 사진/PDF는 ben/{purchase|invoices}/YYYY/MM/UUID. 연월은 Asia/Seoul 기준으로 생성하며 로컬/S3 공통 적용.
+- 기존 날짜 없는 object_key 및 DB base64 조회 호환 유지. 기존 객체 이동이나 DB 마이그레이션 없음.
+- 연도 경계(UTC 12/31 15시 → 한국 1/1) 및 이전 경로 조회·삭제 회귀 검증 추가. 백엔드 이미지 s3-v2, 마이그레이션 이미지는 s3-v1 유지.
+
 ## 2026-12-02 운영 테스트 계정
 - 사용자 요청으로 admin@ben-logistics.com(SUPER_ADMIN, ben-internal), owner@demo-ben.com(MAIN, demo) 운영 DB 생성. 비밀번호는 사용자 지정값을 Argon2 해시로 저장하며 이 문서에는 기록하지 않는다.
 - 실제 /api/auth/main/login과 /api/auth/me 모두 200, SUPER_ADMIN/MAIN 역할 확인 후 검증 세션 로그아웃 완료. 전화번호는 제공되지 않아 SMS 인증 이력을 임의로 만들지 않았다.

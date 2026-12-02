@@ -8,13 +8,13 @@
 
 ## 이미지 빌드 (저사양 운영 서버 대신 로컬 Docker)
 
-저장소 루트에서 실행한다. 배포마다 latest 대신 고유 BACKEND_IMAGE_TAG / FRONTEND_IMAGE_TAG 사용을 권장한다.
+저장소 루트에서 실행한다. 배포마다 latest 대신 고유 BACKEND_IMAGE_TAG / FRONTEND_IMAGE_TAG / MIGRATION_IMAGE_TAG 사용을 권장한다.
 
 ```sh
-docker build --platform linux/amd64 -t ben-backend:s3-v1 Backend
+docker build --platform linux/amd64 -t ben-backend:s3-v2 Backend
 docker build --platform linux/amd64 -t ben-frontend:latest Frontend
 docker build --platform linux/amd64 --target migration -t ben-migration:s3-v1 Backend
-docker save -o deploy/app-images.tar ben-backend:s3-v1 ben-frontend:latest ben-migration:s3-v1
+docker save -o deploy/app-images.tar ben-backend:s3-v2 ben-frontend:latest ben-migration:s3-v1
 ```
 
 이미지와 compose.app.yml, app.env를 앱 서버 /opt/ben에 복사 후:

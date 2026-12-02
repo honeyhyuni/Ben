@@ -10,7 +10,7 @@
 ## 저장소
 - `STORAGE_DRIVER=local`(기본): `.data/uploads`에 저장. public 디렉터리 외부이며 Git/Docker 빌드에서 제외. `STORAGE_LOCAL_DIR`로 위치 변경 가능.
 - `STORAGE_DRIVER=s3`: AWS SDK 기본 자격증명 체인으로 EC2 instanceRole 사용. `AWS_REGION`, `S3_BUCKET` 필요. 액세스 키 하드코딩 없음.
-- 키: `ben/purchase/<UUID>`, `ben/invoices/<UUID>`. 사용자 파일명은 경로 생성에 사용하지 않는다.
+- 키: `ben/purchase/YYYY/MM/<UUID>`, `ben/invoices/YYYY/MM/<UUID>`. 사용자 파일명은 경로 생성에 사용하지 않는다.
 - DB `object_key`에는 local:/s3: 구분을 포함한다. 기존 `content_base64`는 nullable로 바꾸지만 기존 내용은 삭제하지 않는다. object_key가 없으면 기존 DB 파일을 읽는다. 기존 파일의 일괄 이관은 이번 배포에 포함하지 않는다.
 - 삭제는 DB 커밋 후 저장소 삭제. 저장소 삭제가 실패하면 `STORAGE_CLEANUP_REQUIRED <reference>` 로그를 남긴다. 자동 재처리 큐는 없으므로 운영자가 해당 키가 더 이상 DB에서 참조되지 않는지 확인하고 재삭제해야 한다. 프로세스 강제 종료 시 생길 수 있는 고아 객체도 정기 정리 대상이다.
 - 로컬 파일을 사용하는 컨테이너는 STORAGE_LOCAL_DIR 경로에 영구 볼륨 필요. 현재 운영 컨테이너는 S3 모드여서 로컬 볼륨 불필요.
@@ -22,3 +22,5 @@
 0011 마이그레이션 적용 → app.env STORAGE_DRIVER=s3 설정 → 새 백엔드 이미지 실행. 이전 앱은 nullable content_base64를 이해하지 못하므로 새 파일이 생긴 뒤 이전 이미지로 단순 롤백하지 않는다.
 
 공식 AWS SDK 참고: https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/javascript_s3_code_examples.html
+
+신규 키의 연월은 Asia/Seoul 기준이다. 날짜가 없는 기존 키도 조회·삭제할 수 있으며 기존 객체는 이동하지 않는다.

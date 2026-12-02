@@ -1,7 +1,7 @@
 name: ben-app
 services:
   backend:
-    image: ben-backend:${BACKEND_IMAGE_TAG:-s3-v1}
+    image: ben-backend:${BACKEND_IMAGE_TAG:-s3-v2}
     env_file: app.env
     restart: unless-stopped
     ports: ["127.0.0.1:3000:3000"]
@@ -22,7 +22,7 @@ services:
     mem_limit: 128m
     logging: *logging
   migrate:
-    image: ben-migration:${BACKEND_IMAGE_TAG:-s3-v1}
+    image: ben-migration:${MIGRATION_IMAGE_TAG:-s3-v1}
     env_file: app.env
     profiles: ["tools"]
     restart: "no"

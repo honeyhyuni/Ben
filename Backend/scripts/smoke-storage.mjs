@@ -42,7 +42,7 @@ try {
   const image=await uploaded.json();
   const [row]=await sql`select object_key,content_base64 from purchase_product_images where id=${image.id}`;
   objects.push(row.object_key);
-  assert.match(row.object_key,/^s3:ben\/purchase\//); assert.equal(row.content_base64,null);
+  assert.match(row.object_key,/^s3:ben\/purchase\/\d{4}\/(0[1-9]|1[0-2])\//); assert.equal(row.content_base64,null);
   assert.equal((await request(image.url,null)).status,401);
   const downloaded=await request(image.url,customer); assert.equal(downloaded.status,200);
   assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()),png);
@@ -54,7 +54,7 @@ try {
   const up=await request('/api/admin/accounts/'+customer.accountId+'/deposit/invoices',admin,{method:'POST',body:form(pdf,'test.pdf','application/pdf')});
   assert.equal(up.status,201,await up.clone().text()); const invoice=await up.json();
   const [ir]=await sql`select object_key,content_base64 from deposit_invoices where id=${invoice.id}`;
-  objects.push(ir.object_key); assert.match(ir.object_key,/^s3:ben\/invoices\//); assert.equal(ir.content_base64,null);
+  objects.push(ir.object_key); assert.match(ir.object_key,/^s3:ben\/invoices\/\d{4}\/(0[1-9]|1[0-2])\//); assert.equal(ir.content_base64,null);
   const path='/api/deposit/invoices/'+invoice.id+'/download';
   assert.equal((await request(path,stranger)).status,404);
   assert.equal((await request(path,null)).status,401);

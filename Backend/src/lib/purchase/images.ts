@@ -37,9 +37,13 @@ export async function deleteImage(productId: string, id: string) {
   });
   if (objectKey) await cleanupObject(objectKey);
 }
-export async function readImage(id: string, admin: boolean) {
+export async function imageRecord(id: string, admin: boolean) {
   const [row] = await getDb().select({ objectKey: images.objectKey, contentBase64: images.contentBase64, contentType: images.contentType }).from(images)
     .innerJoin(products, eq(products.id, images.productId)).where(and(eq(images.id, id), admin ? undefined : eq(products.active, true)));
   if (!row) throw new AppError(404, "IMAGE_NOT_FOUND", "사진이 없습니다.");
+  return row;
+}
+export async function readImage(id: string, admin: boolean) {
+  const row = await imageRecord(id, admin);
   return { data: await readObject(row), contentType: row.contentType };
 }

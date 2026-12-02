@@ -1,5 +1,17 @@
 # BEN Backend Agent Notes
 
+## CloudFront 연동 완료 (2026-12-02)
+- storage/cloudfront.ts: 권한 확인 후 60초 서명 URL 발급. 사진 API는 302/no-store, PDF는 CloudFront에서 받아 기존 attachment 파일명을 유지. local/기존 DB 파일은 기존 전달 유지.
+- CLOUDFRONT_ENABLED=true + URL/PUBLIC_KEY_ID/PRIVATE_KEY_FILE 필요. compose.app.yml에서 서버 전용 키를 읽기 전용 마운트. 키 본문은 저장소/이미지에 포함하지 않는다.
+- 서버 /opt/ben/secrets/cloudfront-private.pem 생성 완료. 공개 키 /opt/ben/cloudfront-public.pem. 개인키는 UID1000,0400.
+- 사용자가 설정 권한을 추가한 후 배포 EERHGCMCVF299에 ben/purchase/*, ben/invoices/* 전용 동작과 신뢰 키 그룹을 연결했다. 기본 동작은 보존. 공개 키 K3E0D4T01PVVDT, 키 그룹 2a3c67d0-c266-4674-9b45-980df5b66e8d. 배포 Deployed 확인.
+- 운영 이미지 cf-v1 활성화. 사진302/no-store → CloudFront200, 비서명403, 잘못된서명403, PDF200 및 타 고객사404 검증 완료. 로컬 저장소/서명 테스트 7개, 타입·린트·빌드 통과. 임시 DB/Redis/S3 테스트 데이터 정리 완료. 서명 URL은 60초 동안 공유 사용이 가능한 bearer URL이며 권한 변경 시 이미 발급된 URL은 즉시 무효화되지 않는다.
+
+## 2026-12-02 연월별 파일 경로
+- 신규 사진/PDF는 ben/{purchase|invoices}/YYYY/MM/UUID. 연월은 Asia/Seoul 기준으로 생성하며 로컬/S3 공통 적용.
+- 기존 날짜 없는 object_key 및 DB base64 조회 호환 유지. 기존 객체 이동이나 DB 마이그레이션 없음.
+- 연도 경계(UTC 12/31 15시 → 한국 1/1) 및 이전 경로 조회·삭제 회귀 검증 추가. 백엔드 이미지 s3-v2, 마이그레이션 이미지는 s3-v1 유지.
+
 ## 2026-12-02 운영 테스트 계정
 - 사용자 요청으로 admin@ben-logistics.com(SUPER_ADMIN, ben-internal), owner@demo-ben.com(MAIN, demo) 운영 DB 생성. 비밀번호는 사용자 지정값을 Argon2 해시로 저장하며 이 문서에는 기록하지 않는다.
 - 실제 /api/auth/main/login과 /api/auth/me 모두 200, SUPER_ADMIN/MAIN 역할 확인 후 검증 세션 로그아웃 완료. 전화번호는 제공되지 않아 SMS 인증 이력을 임의로 만들지 않았다.

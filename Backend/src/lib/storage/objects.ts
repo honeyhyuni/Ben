@@ -16,7 +16,7 @@ function client() {
     requestHandler: { connectionTimeout: 5000, requestTimeout: 15000 } });
 }
 function reference(ref: string) {
-  const match = /^(local|s3):(ben\/(?:purchase|invoices)\/[a-f0-9-]{36})$/.exec(ref);
+  const match = /^(local|s3):(ben\/(?:purchase|invoices)\/(?:\d{4}\/(?:0[1-9]|1[0-2])\/)?[a-f0-9-]{36})$/.exec(ref);
   if (!match) throw new Error("Invalid storage reference");
   return { driver: match[1], key: match[2] };
 }
@@ -40,7 +40,10 @@ export async function cleanupObject(ref: string) {
 }
 export async function storeObject(kind: "purchase" | "invoices", body: Buffer, contentType: string) {
   const { driver, bucket } = config();
-  const key = `ben/${kind}/${randomUUID()}`;
+  const parts = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit" }).formatToParts(new Date());
+  const year = parts.find(part => part.type === "year")!.value;
+  const month = parts.find(part => part.type === "month")!.value;
+  const key = `ben/${kind}/${year}/${month}/${randomUUID()}`;
   const ref = `${driver}:${key}`;
   try {
     if (driver === "local") {

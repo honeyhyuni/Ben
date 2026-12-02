@@ -11,10 +11,10 @@
 저장소 루트에서 실행한다. 배포마다 latest 대신 고유 BACKEND_IMAGE_TAG / FRONTEND_IMAGE_TAG / MIGRATION_IMAGE_TAG 사용을 권장한다.
 
 ```sh
-docker build --platform linux/amd64 -t ben-backend:s3-v2 Backend
+docker build --platform linux/amd64 -t ben-backend:cf-v1 Backend
 docker build --platform linux/amd64 -t ben-frontend:latest Frontend
 docker build --platform linux/amd64 --target migration -t ben-migration:s3-v1 Backend
-docker save -o deploy/app-images.tar ben-backend:s3-v2 ben-frontend:latest ben-migration:s3-v1
+docker save -o deploy/app-images.tar ben-backend:cf-v1 ben-frontend:latest ben-migration:s3-v1
 ```
 
 이미지와 compose.app.yml, app.env를 앱 서버 /opt/ben에 복사 후:
@@ -45,7 +45,7 @@ sudo docker compose --env-file db.env -f compose.db.yml up -d
 | DB/Redis | 로컬 Docker | DB EC2 사설 IP |
 | STORAGE_DRIVER | local (기본) | s3 |
 | 파일 | Backend/.data/uploads | 비공개 S3 |
-| CloudFront | 미사용 | 아직 미사용, 서명 URL 연동 후 활성화 |
+| CloudFront | 미사용 | 사진 서명 URL / PDF 서버 경유 전달 |
 
 Git push/pull과 운영 배포는 별개다. CI 자동 배포는 설정하지 않았다. 코드 반영 후 위 빌드·전송·마이그레이션·컨테이너 교체를 수행해야 운영에 적용된다. 실제 env, PEM, 업로드 파일, 이미지 tar는 커밋하지 않는다.
 
@@ -68,3 +68,10 @@ STORAGE_DRIVER=s3 운영 모드에서 신규 사입 사진/인보이스는 S3에
 4. 인증이 필요한 파일은 OAC만으로 최종 사용자 접근이 제한되지 않으므로 서명 URL 또는 인증된 백엔드 전달 경로로 설계한다. 0011 object_key 마이그레이션을 적용한다. 이번 배포는 인증된 백엔드 전달 경로를 사용하며 CDN 서명 URL은 아직 사용하지 않는다.
 
 AWS OAC 공식 문서: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html
+
+## CloudFront 운영 활성화 완료
+- 배포 EERHGCMCVF299, 공개 키 K3E0D4T01PVVDT, 키 그룹 2a3c67d0-c266-4674-9b45-980df5b66e8d.
+- ben/purchase/*, ben/invoices/*만 서명 URL 필수. 기본 동작은 변경하지 않았다.
+- app.env: CLOUDFRONT_ENABLED=true, CLOUDFRONT_PUBLIC_KEY_ID=K3E0D4T01PVVDT, CLOUDFRONT_PRIVATE_KEY_FILE=/run/secrets/cloudfront-private.pem.
+- 서버 /opt/ben/secrets/cloudfront-private.pem은 UID1000:1000,0400으로 보관하고 compose.app.yml이 읽기 전용 마운트한다. 이 파일은 이미지나 Git에 넣지 않는다. 새 앱 서버로 옮길 때 별도 안전한 키 이전 필요.
+- 기존 CloudFront 설정 백업: /opt/ben/cloudfront-before-signing.json. 임시 설정 권한(CreatePublicKey/CreateKeyGroup/UpdateDistribution 등)은 작업 완료 후 IAM에서 제거 가능. 평상시 URL 서명에는 해당 관리 권한이 불필요하다.

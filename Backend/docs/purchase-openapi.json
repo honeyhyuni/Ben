@@ -674,6 +674,18 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "302": {
+            "description": "권한 확인 후 60초 CloudFront 서명 URL로 리디렉션 (운영 S3 파일). 로컬/기존 DB 파일은 200 유지.",
+            "headers": {
+              "Location": {
+                "description": "HTTPS CloudFront signed URL",
+                "schema": {
+                  "format": "uri",
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

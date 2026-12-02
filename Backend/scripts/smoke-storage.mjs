@@ -44,6 +44,17 @@ try {
   objects.push(row.object_key);
   assert.match(row.object_key,/^s3:ben\/purchase\/\d{4}\/(0[1-9]|1[0-2])\//); assert.equal(row.content_base64,null);
   assert.equal((await request(image.url,null)).status,401);
+  if (process.env.CLOUDFRONT_ENABLED === 'true') {
+    const redirect = await request(image.url,customer,{redirect:'manual'});
+    assert.equal(redirect.status,302);
+    assert.match(redirect.headers.get('cache-control'),/no-store/);
+    const signed = new URL(redirect.headers.get('location'));
+    assert.equal(signed.hostname,'d3gfn2gr5w7h89.cloudfront.net');
+    assert.equal((await fetch(signed.origin+signed.pathname)).status,403);
+    const invalid = new URL(signed); invalid.searchParams.set('Signature','invalid');
+    assert.equal((await fetch(invalid)).status,403);
+    console.log('CloudFront redirect, unsigned and invalid signature rejection PASS');
+  }
   const downloaded=await request(image.url,customer); assert.equal(downloaded.status,200);
   assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()),png);
   assert.equal((await request(url+'/'+image.id,admin,{method:'DELETE'})).status,200);

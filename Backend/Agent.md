@@ -1,5 +1,17 @@
 # BEN Backend Agent Notes
 
+## 현재 기준과 이번 변경 (2026-12-02)
+- 운영 배포 검증: 관리자/MAIN 로그인, 목록·상세·담당자 후보 200, 고객 접근403·미인증401, 담당자/상태 동일 값 변경 changed=false, my-info200, 폐기 가입410. 검증 세션 로그아웃 완료. 실제 고객 상태 변경 없음. DB 백업 /opt/ben/backups/before-customers-20261202.dump (DB 서버), 이전 compose /opt/ben/compose.before-customers.yml (앱 서버). Docker 빌드·타입·린트 통과.
+- 최신 정책·남은 과제는 [docs/current-context.md](docs/current-context.md)를 먼저 확인한다. 아래 날짜별 내용은 당시 변경 이력이다.
+- 관리자 고객사 관리 API 5개 추가: 목록/상세/담당자 후보/담당자 배정·해제/이용 정지·재개. ADMIN은 조회·담당자 배정, SUPER_ADMIN은 상태 변경까지 가능.
+- 구현은 src/lib/admin-customers/{auth,schemas,repository,service}.ts로 분리. docs/admin-customers-api.md 및 OpenAPI에 계약 기록.
+- 0012: account_management_events 변경 이력 테이블 추가. 담당자 배정은 기존 account_manager_assignments, 이용 상태는 accounts.active 사용. 정지/재개 모두 멤버 세션 폐기, 로그인 시 계정 잠금으로 정지와 신규 세션 발급 경쟁 방지, refresh에서도 실시간 상태 확인.
+- 구 관리자 키 기반 SSO 가입 API는 410으로 종료. ben-admin.ts/BEN_ADMIN_API_KEY/가입 생성 로직 삭제. membership_requests.business_number_hash는 과거 데이터 보존용으로만 남김.
+- my-info 담당자 조회는 프로필이 없어도 담당자를 반환하도록 LEFT JOIN 적용.
+- 프론트 업무 코드 수정 없음. 2026-12-02 운영 DB 0012 적용 및 ben-backend:customers-v1 배포 완료. ben-migration:customers-v1 사용. 기존 프론트 컨테이너 유지.
+- 검증: 로컬 0012 적용, 실제 HTTP로 고객 권한 차단/담당자 배정·해제/my-info 반영/필터·페이지/이용 정지·재개/로그인·refresh 차단/변경 이력 확인. BEN_ADMIN_CUSTOMERS_HTTP_TEST=1 및 BEN_PURCHASE_DB_TEST=1 실행 결과 48 passed, 3 skipped(별도 invitation/deposit DB 및 purchase HTTP 옵션 미실행). 타입·린트 통과. 테스트 fixture는 실행 후 정리한다.
+
+
 ## CloudFront 연동 완료 (2026-12-02)
 - storage/cloudfront.ts: 권한 확인 후 60초 서명 URL 발급. 사진 API는 302/no-store, PDF는 CloudFront에서 받아 기존 attachment 파일명을 유지. local/기존 DB 파일은 기존 전달 유지.
 - CLOUDFRONT_ENABLED=true + URL/PUBLIC_KEY_ID/PRIVATE_KEY_FILE 필요. compose.app.yml에서 서버 전용 키를 읽기 전용 마운트. 키 본문은 저장소/이미지에 포함하지 않는다.
@@ -17,12 +29,12 @@
 - 실제 /api/auth/main/login과 /api/auth/me 모두 200, SUPER_ADMIN/MAIN 역할 확인 후 검증 세션 로그아웃 완료. 전화번호는 제공되지 않아 SMS 인증 이력을 임의로 만들지 않았다.
 - seed-option3.mjs는 production에서 SEED_ALLOW_PRODUCTION=true 명시 필요. 비밀번호는 환경변수로만 입력하고 기존 타인 소유 account code를 덮어쓰지 않는다.
 
-## 2026-12-02 S3 파일 저장 적용 (현재)
+## 2026-12-02 S3 최초 적용 이력 (이후 CloudFront 적용)
 - 신규 사입 사진과 예치금 PDF 인보이스는 운영 STORAGE_DRIVER=s3, 로컬 STORAGE_DRIVER=local로 저장. 공통 구현 src/lib/storage/objects.ts, 인보이스 DB 처리 lib/deposits/invoice-files.ts. 프론트 업무 코드 변경 없음.
 - AWS SDK v3 + EC2 instanceRole 사용. 버킷 ben-483461801944-ap-northeast-2-an의 ben/purchase/<UUID>, ben/invoices/<UUID>. 별도 AWS 액세스 키 없음. IAM 및 Docker IMDSv2 실제 접근 확인.
 - 0011_thankful_ogun: 두 테이블 content_base64 nullable + object_key 추가. 새 파일 본문은 DB에 넣지 않는다. object_key에 local:/s3: 구분, 기존 DB 본문 읽기 호환 유지. 기존 데이터 일괄 이관은 하지 않았다.
 - API URL/JSON 형태/권한 유지. 사진 10장, 5MiB; PDF 2MiB. 비인증 차단, 인보이스 고객사 격리. 파일은 권한 검사 후 서버가 전달하며 공개 CDN URL로 바꾸지 않는다.
-- CloudFront는 아직 미사용. OAC와 사용자 접근 제어는 별개이며 서명 URL 키 그룹 등 확인 후 적용한다. 공장 파일은 목록 조회만 존재, 신규 업로드 API 추가 안 함.
+- 최초 S3 적용 때 CloudFront는 미사용이었으며, 이후 위 CloudFront 연동 작업으로 전환했다. 공장 파일은 목록 조회만 존재, 신규 업로드 API 추가 안 함.
 - 업로드 실패/DB 실패 시 외부 파일 삭제 시도. DB 커밋 후 외부 파일 삭제 실패 시 STORAGE_CLEANUP_REQUIRED 로그를 남긴다. 자동 재처리 큐는 없으므로 로그의 참조 키를 확인해 재삭제 필요. 프로세스 강제 종료 시 고아 객체 정리도 후속 운영 작업.
 - 운영 이미지 ben-backend:s3-v1, ben-migration:s3-v1. 기존 프론트 유지. DB 서버 /opt/ben/backups/before-storage-20261202.dump 백업 후 마이그레이션 적용. 새 파일 발생 뒤 이전 backend 이미지로 단순 롤백 금지.
 - 검증: 타입/린트/Linux 빌드 통과, 로컬 테스트 39 passed/3 skipped. scripts/smoke-storage.mjs(BEN_STORAGE_SMOKE=1 명시)로 운영 API 사진 업로드·조회·삭제, PDF 업로드·조회, 비인증 401/고객 업로드403/타사 PDF404, S3 object_key 저장 및 본문 DB 미저장 확인. 임시 DB/Redis/S3 데이터 정리 완료.
@@ -36,13 +48,13 @@
 - 검증: 양쪽 이미지 빌드 통과, 사설 DB/Redis 포트 통신, DB 마이그레이션, 공인 IP 화면 200, /login 200, /api/auth/me 미인증 401, 미존재 사용자 로그인 401. SMS 발송/SSO 실제 로그인은 미검증.
 - 현재 운영 접속은 HTTP IP, AUTH_COOKIE_SECURE=false. 실제 고객 사용 전 HTTPS/Secure 쿠키 및 공급자 callback URL 등록 필요.
 - S3 버킷 ben-483461801944-ap-northeast-2-an, CF d3gfn2gr5w7h89.cloudfront.net 값을 배포 env에 준비했지만 파일 저장 API 전환은 아직 안 됨. EC2 IAM 역할 미연결(메타데이터 404), CloudFront 배포 ID/OAC 확인 필요. 사진/인보이스는 기존 DB 저장 유지.
-- 운영 초기 관리자 생성 및 정기 백업은 아직 미구성. deploy/README.md의 후속 조건을 확인한다.
+- 최초 배포 당시 초기 관리자와 정기 백업은 미구성이었다. 이후 테스트 운영자를 생성했고 정기 백업은 여전히 후속 과제다. deploy/README.md의 후속 조건을 확인한다.
 
 ## 2026-11-25 사입 상품·장바구니·주문
 - 운영자(SUPER_ADMIN/ADMIN)만 사입 상품 등록·수정·판매 중지·Excel 일괄 등록 가능. 고객 MAIN/SUB는 공용 카탈로그 조회와 본인 장바구니/주문 가능.
 - 테이블 7개 추가: purchase_products, purchase_product_variants, purchase_product_images, purchase_carts, purchase_cart_items, purchase_orders, purchase_order_items. 스키마는 src/db/purchase-schema.ts, schema.ts에서 export. 마이그레이션 0010.
 - 기능은 src/lib/purchase의 auth/schemas/products/images/import/cart/orders/money/http로 분리한다. API 경로는 /api/purchase 및 /api/admin/purchase.
-- 사진은 최대 10장, JPEG/PNG/WebP 파일당 5MiB. 순서 첫 장 대표. 현재 이미지 내용은 별도 DB 테이블 저장(S3 미연결). 목록에는 이미지 바이너리를 포함하지 않는다.
+- 사진은 최대 10장, JPEG/PNG/WebP 파일당 5MiB. 순서 첫 장 대표. 최초 구현은 DB 본문 저장이었으며 현재 신규 파일은 local/S3 객체 저장으로 전환했다. 목록에는 이미지 바이너리를 포함하지 않는다.
 - 자유 입력 컬러/사이즈 각 최대 50개, 조합 최대 500개. 옵션 교체 시 동일 이름 조합 ID 유지, 제외 조합 비활성화. 기존 주문은 상품/옵션/가격 스냅샷 보존.
 - 장바구니는 고객사+사용자별, 최대 500행. PUT은 수량 절대값 설정. 주문은 고객사 공유 조회, 주문자 기록. 타 고객사 주문과 타인의 장바구니 접근 금지.
 - 주문 시 account 행 잠금(기존 예치금 수기 등록과 동일), 상품 잠금 후 최신 옵션/가격/MOQ/잔액 검사. 주문 생성·예치금 차감·선택 장바구니 행 삭제를 단일 트랜잭션으로 처리. 금액은 bigint 소수단위 계산 및 문자열 응답.

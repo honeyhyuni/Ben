@@ -221,6 +221,17 @@ export const accountManagerAssignments = pgTable(
   (table) => [index("account_manager_assignments_manager_idx").on(table.managerUserId)],
 );
 
+export const accountManagementEvents = pgTable("account_management_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  actorUserId: uuid("actor_user_id").notNull().references(() => users.id),
+  action: text("action").notNull(),
+  reason: text("reason").notNull(),
+  before: jsonb("before").$type<Record<string, unknown>>().notNull(),
+  after: jsonb("after").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [index("account_management_events_account_idx").on(t.accountId, t.createdAt)]);
+
 export const accountMembers = pgTable(
   "account_members",
   {
@@ -271,6 +282,7 @@ export const membershipRequests = pgTable(
     accountId: uuid("account_id").references(() => accounts.id, {
       onDelete: "cascade",
     }),
+    // Historical membership mapping only; current requests use invitation codes.
     businessNumberHash: text("business_number_hash"),
     requestedLoginId: text("requested_login_id"),
     pendingPasswordHash: text("pending_password_hash"),

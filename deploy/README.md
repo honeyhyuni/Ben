@@ -11,10 +11,10 @@
 저장소 루트에서 실행한다. 배포마다 latest 대신 고유 BACKEND_IMAGE_TAG / FRONTEND_IMAGE_TAG / MIGRATION_IMAGE_TAG 사용을 권장한다.
 
 ```sh
-docker build --platform linux/amd64 -t ben-backend:cf-v1 Backend
+docker build --platform linux/amd64 -t ben-backend:customers-v1 Backend
 docker build --platform linux/amd64 -t ben-frontend:latest Frontend
-docker build --platform linux/amd64 --target migration -t ben-migration:s3-v1 Backend
-docker save -o deploy/app-images.tar ben-backend:cf-v1 ben-frontend:latest ben-migration:s3-v1
+docker build --platform linux/amd64 --target migration -t ben-migration:customers-v1 Backend
+docker save -o deploy/app-images.tar ben-backend:customers-v1 ben-frontend:latest ben-migration:customers-v1
 ```
 
 이미지와 compose.app.yml, app.env를 앱 서버 /opt/ben에 복사 후:
@@ -75,3 +75,9 @@ AWS OAC 공식 문서: https://docs.aws.amazon.com/AmazonCloudFront/latest/Devel
 - app.env: CLOUDFRONT_ENABLED=true, CLOUDFRONT_PUBLIC_KEY_ID=K3E0D4T01PVVDT, CLOUDFRONT_PRIVATE_KEY_FILE=/run/secrets/cloudfront-private.pem.
 - 서버 /opt/ben/secrets/cloudfront-private.pem은 UID1000:1000,0400으로 보관하고 compose.app.yml이 읽기 전용 마운트한다. 이 파일은 이미지나 Git에 넣지 않는다. 새 앱 서버로 옮길 때 별도 안전한 키 이전 필요.
 - 기존 CloudFront 설정 백업: /opt/ben/cloudfront-before-signing.json. 임시 설정 권한(CreatePublicKey/CreateKeyGroup/UpdateDistribution 등)은 작업 완료 후 IAM에서 제거 가능. 평상시 URL 서명에는 해당 관리 권한이 불필요하다.
+
+## 2026-12-02 고객사 관리 배포
+- 기본 백엔드/마이그레이션 태그 customers-v1. 0012는 account_management_events 추가만 수행한다. 프론트 이미지 유지.
+- DB 백업: DB 서버 /opt/ben/backups/before-customers-20261202.dump (pg_restore --list 확인). 이전 compose: 앱 서버 /opt/ben/compose.before-customers.yml.
+- 롤백 시 백엔드 태그 cf-v1로 실행 가능하며 추가 이력 테이블은 보존한다. 롤백 동안 고객사 관리 API와 정지 시 세션 처리 보강은 제공되지 않는다.
+- 운영 조회·권한·변경 no-op·내 정보·로그인·로그아웃 확인 완료. 실제 고객사 상태는 변경하지 않았다.

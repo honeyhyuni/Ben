@@ -1,7 +1,7 @@
 name: ben-app
 services:
   backend:
-    image: ben-backend:${BACKEND_IMAGE_TAG:-cf-v1}
+    image: ben-backend:${BACKEND_IMAGE_TAG:-customers-v1}
     env_file: app.env
     volumes:
       - /opt/ben/secrets/cloudfront-private.pem:/run/secrets/cloudfront-private.pem:ro
@@ -24,7 +24,7 @@ services:
     mem_limit: 128m
     logging: *logging
   migrate:
-    image: ben-migration:${MIGRATION_IMAGE_TAG:-s3-v1}
+    image: ben-migration:${MIGRATION_IMAGE_TAG:-customers-v1}
     env_file: app.env
     profiles: ["tools"]
     restart: "no"

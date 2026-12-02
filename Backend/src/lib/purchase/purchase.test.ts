@@ -11,7 +11,8 @@ import { cents, decimal } from "./money";
 import { createProducts, productDetail, updateProduct } from "./products";
 import { getCart, putCartItem } from "./cart";
 import { orderDetail, placeOrder } from "./orders";
-import { uploadImage, deleteImage } from "./images";
+import { uploadImage, deleteImage, readImage } from "./images";
+import { cleanupObject } from "@/lib/storage/objects";
 
 it("validates custom options and exact decimal arithmetic", () => {
   expect(decimal(cents("0.10") + cents("0.20"))).toBe("0.30");
@@ -49,6 +50,8 @@ describe.skipIf(process.env.BEN_PURCHASE_DB_TEST !== "1")("purchase database int
     await db.delete(purchaseCarts).where(inArray(purchaseCarts.accountId, accountIds));
     await db.delete(ledger).where(inArray(ledger.accountId, accountIds));
     if (productIds.length) {
+      const files = await db.select({ objectKey: purchaseImages.objectKey }).from(purchaseImages).where(inArray(purchaseImages.productId, productIds));
+      for (const file of files) if (file.objectKey) await cleanupObject(file.objectKey);
       await db.delete(purchaseImages).where(inArray(purchaseImages.productId, productIds));
       await db.delete(purchaseVariants).where(inArray(purchaseVariants.productId, productIds));
       await db.delete(purchaseProducts).where(inArray(purchaseProducts.id, productIds));
@@ -127,11 +130,16 @@ describe.skipIf(process.env.BEN_PURCHASE_DB_TEST !== "1")("purchase database int
     const results = await Promise.allSettled(Array.from({ length: 11 }, () => uploadImage(p.id, new File([png], "test.png"))));
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(10);
     const photos = (await productDetail(p.id)).images;
+    expect((await readImage(photos[0].id, false)).data).toEqual(png);
+    const [stored] = await getDb().select().from(purchaseImages).where(eq(purchaseImages.id, photos[0].id));
+    expect(stored.contentBase64).toBeNull();
+    expect(stored.objectKey).toMatch(/^local:/);
     const order = photos.map(i => i.id).reverse();
     await updateProduct(p.id, { imageIds: order });
     expect((await productDetail(p.id)).images[0].id).toBe(order[0]);
     await expect(updateProduct(p.id, { imageIds: [randomUUID()] })).rejects.toMatchObject({ code: "INVALID_IMAGE_ORDER" });
     await deleteImage(p.id, order[0]);
+    await expect(readImage(order[0], false)).rejects.toMatchObject({ status: 404 });
     expect((await productDetail(p.id)).images).toHaveLength(9);
     await expect(uploadImage(p.id, new File(["hello"], "fake.png"))).rejects.toMatchObject({ code: "INVALID_IMAGE" });
   });

@@ -72,3 +72,7 @@ $env:BEN_DEPOSIT_DB_TEST='1'
 npm test
 ```
 테스트 전용 사용자/고객사/상품/주문/예치금과 Redis 세션을 생성하고 종료 시 정리한다. 운영 DB에서 실행하지 않는다.
+
+
+## 파일 저장 (2026-12-02)
+신규 업로드는 운영 S3 / 로컬 디스크에 저장합니다. 기존 URL·응답·권한은 유지하며 저장소 장애는 503 STORAGE_UNAVAILABLE입니다. 기존 DB 파일도 조회할 수 있습니다. 상세: [storage.md](./storage.md).

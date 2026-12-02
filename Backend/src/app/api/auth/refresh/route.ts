@@ -4,6 +4,7 @@ import { REFRESH_COOKIE, setAuthCookies } from "@/lib/auth/cookies";
 import { issueTokenPair, verifyRefreshToken } from "@/lib/auth/jwt";
 import { getSession, rotateSession } from "@/lib/auth/session-store";
 import { AppError, jsonError } from "@/lib/http";
+import { currentRole } from "@/lib/auth/roles";
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
     if (!session || session.userId !== claims.userId) {
       throw new AppError(401, "SESSION_EXPIRED", "세션이 만료되었습니다.");
     }
+    await currentRole(session);
 
     const tokens = await issueTokenPair(
       {

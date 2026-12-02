@@ -42,10 +42,16 @@ function invitationHash(token: string) {
 }
 
 async function startSession(context: Omit<AuthContext, "sessionId">) {
-  const authContext: AuthContext = { ...context, sessionId: randomUUID() };
-  const tokens = await issueTokenPair(authContext);
-  await createSession(authContext, tokens.refreshToken, tokens.refreshExpiresAt);
-  return { context: authContext, tokens };
+  return getDb().transaction(async tx => {
+    // Serialize new logins with customer suspension/session revocation.
+    const [account] = await tx.select({ active: accounts.active }).from(accounts)
+      .where(eq(accounts.id, context.accountId)).for("update");
+    if (!account?.active) throw new AppError(403, "ACCOUNT_DISABLED", "비활성화된 계정입니다.");
+    const authContext: AuthContext = { ...context, sessionId: randomUUID() };
+    const tokens = await issueTokenPair(authContext);
+    await createSession(authContext, tokens.refreshToken, tokens.refreshExpiresAt);
+    return { context: authContext, tokens };
+  });
 }
 
 function assertActive(match: {
@@ -373,101 +379,6 @@ async function ensureOnboardingUser(profile: OAuthProfile) {
   });
 }
 
-async function createMainFromOAuth(profile: OAuthProfile, state: OAuthStateRecord) {
-  if (!state.accountCode || !state.accountName || !state.businessRegistrationNumber) {
-    throw new AppError(400, "OAUTH_SIGNUP_INVALID", "고객사 가입 정보가 없습니다.");
-  }
-  if (!profile.email || !profile.emailVerified) {
-    throw new AppError(400, "OAUTH_EMAIL_REQUIRED", "확인된 이메일 제공 동의가 필요합니다.");
-  }
-  const db = getDb();
-  let phone: string | null = null;
-  if (profile.phone) {
-    try { phone = normalizePhone(profile.phone); } catch { phone = null; }
-  }
-  if (!phone) {
-    throw new AppError(400, "PHONE_VERIFICATION_REQUIRED", "SSO에서 휴대폰번호를 제공하지 않았습니다. 통합 SSO 가입 후 SMS 인증을 진행해 주세요.");
-  }
-  const accountCode = normalizeAccountCode(state.accountCode);
-  const normalizedBusinessNumber = normalizeBusinessNumber(state.businessRegistrationNumber);
-  const businessHash = businessNumberHash(normalizedBusinessNumber);
-  const [existingAccount, existingBusiness, existingUser, existingPhone, existingIdentity] = await Promise.all([
-    db.select({ id: accounts.id }).from(accounts).where(eq(accounts.code, accountCode)).limit(1),
-    db.select({ id: accounts.id }).from(accounts).where(eq(accounts.businessNumberHash, businessHash)).limit(1),
-    db.select({ id: users.id }).from(users).where(eq(users.email, profile.email)).limit(1),
-    db.select({ id: users.id }).from(users).where(eq(users.phone, phone)).limit(1),
-    db
-      .select({ id: oauthIdentities.id })
-      .from(oauthIdentities)
-      .where(
-        and(
-          eq(oauthIdentities.provider, providerName(profile.provider)),
-          eq(oauthIdentities.providerSubject, profile.subject),
-        ),
-      )
-      .limit(1),
-  ]);
-  if (existingAccount.length) throw new AppError(409, "ACCOUNT_CODE_EXISTS", "이미 사용 중인 고객사 코드입니다.");
-  if (existingBusiness.length) {
-    throw new AppError(409, "BUSINESS_NUMBER_EXISTS", "이미 등록된 사업자등록번호입니다.");
-  }
-  if (existingUser.length || existingIdentity.length) {
-    throw new AppError(409, "ACCOUNT_EXISTS", "이미 가입된 사용자입니다.");
-  }
-  if (existingPhone.length) throw new AppError(409, "PHONE_EXISTS", "이미 가입된 휴대폰번호입니다.");
-
-  const created = await db.transaction(async (tx) => {
-    const [user] = await tx
-      .insert(users)
-      .values({
-        email: profile.email,
-        emailVerified: true,
-        phone,
-        phoneVerifiedAt: new Date(),
-        name: profile.name,
-        profileImageUrl: profile.profileImageUrl,
-        lastLoginAt: new Date(),
-      })
-      .returning();
-    const [account] = await tx
-      .insert(accounts)
-      .values({
-        code: accountCode,
-        name: state.accountName!,
-        ownerUserId: user.id,
-        businessNumberHash: businessHash,
-        businessNumberLast4: normalizedBusinessNumber.slice(-4),
-      })
-      .returning();
-    const [member] = await tx
-      .insert(accountMembers)
-      .values({
-        accountId: account.id,
-        userId: user.id,
-        type: "MAIN",
-        role: "OWNER",
-        authMethod: "SSO_ONLY",
-        ssoProvider: providerName(profile.provider),
-        permissions: ["*"],
-      })
-      .returning();
-    await tx.insert(oauthIdentities).values({
-      userId: user.id,
-      provider: providerName(profile.provider),
-      providerSubject: profile.subject,
-      emailSnapshot: profile.email,
-    });
-    return { user, account, member };
-  });
-  return startSession({
-    userId: created.user.id,
-    accountId: created.account.id,
-    memberId: created.member.id,
-    memberType: "MAIN",
-    role: "OWNER",
-  });
-}
-
 async function linkOAuth(profile: OAuthProfile, state: OAuthStateRecord) {
   if (!state.userId || !state.memberId || !state.sessionId) {
     throw new AppError(400, "OAUTH_LINK_INVALID", "SSO 연결 정보가 없습니다.");
@@ -602,7 +513,7 @@ export async function completeOAuth(profile: OAuthProfile, state: OAuthStateReco
     throw new AppError(401, "OAUTH_PROFILE_INVALID", "OAuth 사용자 식별자가 없습니다.");
   }
   if (state.action === "MAIN_SIGNUP") {
-    return { kind: "AUTHENTICATED" as const, ...(await createMainFromOAuth(profile, state)) };
+    throw new AppError(410, "LEGACY_SIGNUP_REMOVED", "통합 SSO 로그인 후 직접 회원가입을 진행해 주세요.");
   }
   if (state.action === "INVITE") {
     return { kind: "AUTHENTICATED" as const, ...(await acceptInvitation(profile, state)) };
@@ -715,7 +626,6 @@ export async function requestMembership(userId: string, name: string, invitation
     await tx.insert(membershipRequests).values({
       userId,
       accountId: account.id,
-      businessNumberHash: null,
       status: "PENDING",
     });
   });
@@ -752,7 +662,6 @@ export async function registerSubAccountRequest(input: {
     const [request] = await tx.insert(membershipRequests).values({
       userId: user.id,
       accountId: account.id,
-      businessNumberHash: null,
       requestedLoginId: email,
       pendingPasswordHash: passwordHash,
       status: "PENDING",

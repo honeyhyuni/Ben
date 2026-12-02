@@ -29,6 +29,16 @@ tags:
     description: 고객사별 거래 공장 조회와 메모 관리
 
 paths:
+  /api/admin/customers:
+    $ref: './admin-customers-openapi.json#/paths/~1api~1admin~1customers'
+  /api/admin/customers/managers:
+    $ref: './admin-customers-openapi.json#/paths/~1api~1admin~1customers~1managers'
+  /api/admin/customers/{accountId}:
+    $ref: './admin-customers-openapi.json#/paths/~1api~1admin~1customers~1{accountId}'
+  /api/admin/customers/{accountId}/manager:
+    $ref: './admin-customers-openapi.json#/paths/~1api~1admin~1customers~1{accountId}~1manager'
+  /api/admin/customers/{accountId}/status:
+    $ref: './admin-customers-openapi.json#/paths/~1api~1admin~1customers~1{accountId}~1status'
   /api/purchase/products:
     $ref: './purchase-openapi.json#/paths/~1api~1purchase~1products'
   /api/purchase/products/{id}:
@@ -390,28 +400,13 @@ paths:
   /api/auth/main/oauth/{provider}/register:
     post:
       tags: [OAuth]
-      security:
-        - benAdminKey: []
-      summary: SSO 메인계정 가입 URL 생성
-      operationId: createMainOAuthRegistrationUrl
+      deprecated: true
+      summary: 폐기된 관리자 키 가입 API (통합 SSO 온보딩 사용)
       parameters:
         - $ref: "#/components/parameters/OAuthProvider"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/MainOAuthRegisterRequest"
       responses:
-        "200":
-          description: 외부 SSO 인증 URL
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthorizationUrlResponse"
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "500": { $ref: "#/components/responses/InternalError" }
+        "410":
+          description: LEGACY_SIGNUP_REMOVED — 관리자 사전 발급 방식 종료
 
   /api/auth/main/oauth/{provider}/start:
     get:
@@ -933,10 +928,6 @@ components:
       type: apiKey
       in: cookie
       name: ben_onboarding_token
-    benAdminKey:
-      type: apiKey
-      in: header
-      name: x-ben-admin-key
 
   parameters:
     OAuthProvider:
@@ -1118,26 +1109,6 @@ components:
           format: password
           minLength: 1
           maxLength: 128
-
-    MainOAuthRegisterRequest:
-      type: object
-      required: [accountCode, accountName, businessRegistrationNumber]
-      properties:
-        accountCode:
-          type: string
-          pattern: "^[a-zA-Z0-9-]+$"
-          minLength: 3
-          maxLength: 30
-          example: ben
-        accountName:
-          type: string
-          minLength: 2
-          maxLength: 100
-          example: 벤로지스틱스
-
-        businessRegistrationNumber:
-          type: string
-          example: "123-45-67890"
 
     CreateSubAccountRequest:
       type: object

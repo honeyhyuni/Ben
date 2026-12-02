@@ -120,7 +120,7 @@ Redis의 `auth:session:{sessionId}`에는 사용자·계정·멤버십 식별자
 | POST | `/api/auth/refresh` | JWT 회전 |
 | POST | `/api/auth/logout` | Redis 세션 폐기 |
 | GET | `/api/auth/me` | 현재 사용자·계정·권한 조회 |
-| POST | `/api/auth/main/oauth/{provider}/register` | 메인 SSO 가입 URL 생성 |
+| POST | `/api/auth/main/oauth/{provider}/register` | 폐기됨: 410 Gone, 통합 SSO 온보딩 사용 |
 | GET | `/api/auth/main/oauth/{provider}/start` | 메인 SSO 로그인 시작 |
 | GET | `/api/auth/sub/oauth/{provider}/start?accountCode=ben` | 서브 SSO 로그인 시작 |
 | GET | `/api/auth/oauth/{provider}/link/start` | 로그인 중인 계정에 SSO 연결 |
@@ -139,3 +139,7 @@ Redis의 `auth:session:{sessionId}`에는 사용자·계정·멤버십 식별자
 - 모든 조회와 변경 조건에 인증 컨텍스트의 `accountId`를 포함한다.
 - 예치금 승인과 재무 기능은 문자열 권한(예: `deposit.approve`, `finance.read`)을 `AccountMember.permissions`에서 검사한다.
 - 관리자 어드민 사용자는 고객사 멤버십과 분리된 별도 운영자 모델로 확장한다.
+
+## 2026-12-02 고객사 관리 추가
+
+account_management_events: id(uuid PK), account_id(accounts FK), actor_user_id(users FK), action(text), reason(text), before/after(jsonb), created_at(timestamptz). 고객사 1:N 관리 이력. accounts.active와 account_manager_assignments는 기존 테이블을 재사용한다. 최신 정책은 current-context.md 참조.

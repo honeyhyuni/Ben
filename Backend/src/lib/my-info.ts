@@ -125,7 +125,7 @@ export async function getMyInfo(actor: AuthContext) {
         description: benStaffProfiles.description,
       })
       .from(users)
-      .innerJoin(benStaffProfiles, eq(benStaffProfiles.userId, users.id))
+      .leftJoin(benStaffProfiles, eq(benStaffProfiles.userId, users.id))
       .where(eq(users.id, assignments[0].managerUserId))
       .limit(1);
     benManager = manager ?? null;

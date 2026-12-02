@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 import argon2 from 'argon2'
 import postgres from 'postgres'
 
 function loadEnvFile() {
+  if (!existsSync(new URL('../.env.local', import.meta.url))) return
   const text = readFileSync(new URL('../.env.local', import.meta.url), 'utf8')
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(/^([A-Z0-9_]+)=(.*)$/)
@@ -13,6 +14,9 @@ function loadEnvFile() {
 }
 
 loadEnvFile()
+if (process.env.NODE_ENV === 'production' && process.env.SEED_ALLOW_PRODUCTION !== 'true') {
+  throw new Error('Production demo seeding requires SEED_ALLOW_PRODUCTION=true')
+}
 if (
   !process.env.DATABASE_URL ||
   !process.env.JWT_REFRESH_SECRET ||
@@ -33,7 +37,7 @@ const seeds = [
     email: 'admin@ben-logistics.com',
     password: process.env.SEED_BEN_ADMIN_PASSWORD,
     name: 'BEN 관리자',
-    systemRole: 'BEN_ADMIN',
+    systemRole: 'SUPER_ADMIN',
     accountCode: 'ben-internal',
     accountName: 'BEN 운영',
     businessHash: null,
@@ -66,6 +70,10 @@ try {
           updated_at = now()
         returning id
       `
+      const [existingAccount] = await tx`select owner_user_id from accounts where code = ${seed.accountCode}`
+      if (existingAccount && existingAccount.owner_user_id !== user.id) {
+        throw new Error(`Refusing to replace another owner's account: ${seed.accountCode}`)
+      }
       const [account] = await tx`
         insert into accounts (
           code, name, owner_user_id, business_number_hash,

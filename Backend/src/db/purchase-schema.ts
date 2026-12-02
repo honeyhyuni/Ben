@@ -32,7 +32,8 @@ export const purchaseImages = pgTable("purchase_product_images", {
   productId: uuid("product_id").notNull().references(() => purchaseProducts.id, { onDelete: "cascade" }),
   position: integer("position").notNull(),
   contentType: text("content_type").notNull(),
-  contentBase64: text("content_base64").notNull(),
+  contentBase64: text("content_base64"),
+  objectKey: text("object_key"),
   sizeBytes: integer("size_bytes").notNull(),
 }, t => [index("purchase_images_product_idx").on(t.productId)]);
 

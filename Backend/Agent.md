@@ -1,5 +1,31 @@
 # BEN Backend Agent Notes
 
+## 2026-12-02 운영 테스트 계정
+- 사용자 요청으로 admin@ben-logistics.com(SUPER_ADMIN, ben-internal), owner@demo-ben.com(MAIN, demo) 운영 DB 생성. 비밀번호는 사용자 지정값을 Argon2 해시로 저장하며 이 문서에는 기록하지 않는다.
+- 실제 /api/auth/main/login과 /api/auth/me 모두 200, SUPER_ADMIN/MAIN 역할 확인 후 검증 세션 로그아웃 완료. 전화번호는 제공되지 않아 SMS 인증 이력을 임의로 만들지 않았다.
+- seed-option3.mjs는 production에서 SEED_ALLOW_PRODUCTION=true 명시 필요. 비밀번호는 환경변수로만 입력하고 기존 타인 소유 account code를 덮어쓰지 않는다.
+
+## 2026-12-02 S3 파일 저장 적용 (현재)
+- 신규 사입 사진과 예치금 PDF 인보이스는 운영 STORAGE_DRIVER=s3, 로컬 STORAGE_DRIVER=local로 저장. 공통 구현 src/lib/storage/objects.ts, 인보이스 DB 처리 lib/deposits/invoice-files.ts. 프론트 업무 코드 변경 없음.
+- AWS SDK v3 + EC2 instanceRole 사용. 버킷 ben-483461801944-ap-northeast-2-an의 ben/purchase/<UUID>, ben/invoices/<UUID>. 별도 AWS 액세스 키 없음. IAM 및 Docker IMDSv2 실제 접근 확인.
+- 0011_thankful_ogun: 두 테이블 content_base64 nullable + object_key 추가. 새 파일 본문은 DB에 넣지 않는다. object_key에 local:/s3: 구분, 기존 DB 본문 읽기 호환 유지. 기존 데이터 일괄 이관은 하지 않았다.
+- API URL/JSON 형태/권한 유지. 사진 10장, 5MiB; PDF 2MiB. 비인증 차단, 인보이스 고객사 격리. 파일은 권한 검사 후 서버가 전달하며 공개 CDN URL로 바꾸지 않는다.
+- CloudFront는 아직 미사용. OAC와 사용자 접근 제어는 별개이며 서명 URL 키 그룹 등 확인 후 적용한다. 공장 파일은 목록 조회만 존재, 신규 업로드 API 추가 안 함.
+- 업로드 실패/DB 실패 시 외부 파일 삭제 시도. DB 커밋 후 외부 파일 삭제 실패 시 STORAGE_CLEANUP_REQUIRED 로그를 남긴다. 자동 재처리 큐는 없으므로 로그의 참조 키를 확인해 재삭제 필요. 프로세스 강제 종료 시 고아 객체 정리도 후속 운영 작업.
+- 운영 이미지 ben-backend:s3-v1, ben-migration:s3-v1. 기존 프론트 유지. DB 서버 /opt/ben/backups/before-storage-20261202.dump 백업 후 마이그레이션 적용. 새 파일 발생 뒤 이전 backend 이미지로 단순 롤백 금지.
+- 검증: 타입/린트/Linux 빌드 통과, 로컬 테스트 39 passed/3 skipped. scripts/smoke-storage.mjs(BEN_STORAGE_SMOKE=1 명시)로 운영 API 사진 업로드·조회·삭제, PDF 업로드·조회, 비인증 401/고객 업로드403/타사 PDF404, S3 object_key 저장 및 본문 DB 미저장 확인. 임시 DB/Redis/S3 데이터 정리 완료.
+- 문서: docs/storage.md, purchase-api.md, deposit-api.md, deploy/README.md. 운영 최초 계정/HTTPS/정기 백업은 이전과 같이 별도 필요.
+
+## 2026-12-02 EC2 Docker 배포
+- 앱 서버 13.209.173.56(사설 172.31.39.161): Next standalone 백엔드, Vite 정적 프론트 Nginx 컨테이너. 호스트 Nginx가 /api/를 127.0.0.1:3000, 나머지를 127.0.0.1:8080으로 전달한다. 프론트 업무 코드 변경 없음.
+- DB 서버 15.165.205.27(사설 172.31.38.25): PostgreSQL 16, Redis 7(AOF), 영구 Docker 볼륨 및 별도 운영 비밀번호. 사설 IP로만 포트 바인딩. 보안 그룹도 앱 SG만 허용해야 한다.
+- 저장소 deploy/compose.app.yml, compose.db.yml, nginx-app.conf, README.md에 재배포 절차. 양쪽 서버 /opt/ben 배치. 로컬 Linux Docker 빌드 후 전송하여 운영 서버 빌드 메모리 부담 제거.
+- 새 운영 DB 마이그레이션 적용. 로컬 테스트 사용자/seed 이관하지 않음. OAuth/SMS 환경값만 복사, JWT/DB/Redis 비밀은 운영용 새 난수. 실제 env 파일과 이미지 tar는 Git 제외.
+- 검증: 양쪽 이미지 빌드 통과, 사설 DB/Redis 포트 통신, DB 마이그레이션, 공인 IP 화면 200, /login 200, /api/auth/me 미인증 401, 미존재 사용자 로그인 401. SMS 발송/SSO 실제 로그인은 미검증.
+- 현재 운영 접속은 HTTP IP, AUTH_COOKIE_SECURE=false. 실제 고객 사용 전 HTTPS/Secure 쿠키 및 공급자 callback URL 등록 필요.
+- S3 버킷 ben-483461801944-ap-northeast-2-an, CF d3gfn2gr5w7h89.cloudfront.net 값을 배포 env에 준비했지만 파일 저장 API 전환은 아직 안 됨. EC2 IAM 역할 미연결(메타데이터 404), CloudFront 배포 ID/OAC 확인 필요. 사진/인보이스는 기존 DB 저장 유지.
+- 운영 초기 관리자 생성 및 정기 백업은 아직 미구성. deploy/README.md의 후속 조건을 확인한다.
+
 ## 2026-11-25 사입 상품·장바구니·주문
 - 운영자(SUPER_ADMIN/ADMIN)만 사입 상품 등록·수정·판매 중지·Excel 일괄 등록 가능. 고객 MAIN/SUB는 공용 카탈로그 조회와 본인 장바구니/주문 가능.
 - 테이블 7개 추가: purchase_products, purchase_product_variants, purchase_product_images, purchase_carts, purchase_cart_items, purchase_orders, purchase_order_items. 스키마는 src/db/purchase-schema.ts, schema.ts에서 export. 마이그레이션 0010.

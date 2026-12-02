@@ -50,12 +50,13 @@ export const depositAlerts = pgTable("deposit_alerts", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
-// Small manually uploaded PDFs; migrate content to private object storage when configured.
+// Legacy inline PDFs remain readable; new uploads use private object storage.
 export const depositInvoices = pgTable("deposit_invoices", {
   id: uuid("id").primaryKey().defaultRandom(),
   accountId: uuid("account_id").notNull().references(() => accounts.id),
   fileName: text("file_name").notNull(),
-  contentBase64: text("content_base64").notNull(),
+  contentBase64: text("content_base64"),
+  objectKey: text("object_key"),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

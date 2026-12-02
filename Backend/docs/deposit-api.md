@@ -40,3 +40,7 @@ PDF는 private object storage 설정 전까지 DB base64로 보관하며 파일�
 deposit_transactions / deposit_schedules / deposit_alerts / deposit_invoices / remittance_accounts.
 remittance_accounts는 운영팀이 bank, swift, account, holder, address, active 값을 사전 등록한다.
 프론트는 아직 목업 상태이며 위 응답 계약으로 연동해야 한다.
+
+
+## 파일 저장 (2026-12-02)
+신규 업로드는 운영 S3 / 로컬 디스크에 저장합니다. 기존 URL·응답·권한은 유지하며 저장소 장애는 503 STORAGE_UNAVAILABLE입니다. 기존 DB 파일도 조회할 수 있습니다. 상세: [storage.md](./storage.md).

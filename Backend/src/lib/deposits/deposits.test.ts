@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { users, accounts, depositTransactions } from "@/db/schema";
+import { activities, users, accounts, depositTransactions } from "@/db/schema";
 import { postTransaction, listTransactions, summary } from "./repository";
 import { csvCell } from "./csv";
 import { transactionInput } from "./schemas";
@@ -27,6 +27,7 @@ describe.skipIf(process.env.BEN_DEPOSIT_DB_TEST !== "1")("deposit real database"
   accountId = a.id;
  });
  afterAll(async () => {
+  if (userId) await getDb().delete(activities).where(eq(activities.actorUserId,userId));
   if (accountId) { await getDb().delete(depositTransactions).where(eq(depositTransactions.accountId, accountId)); await getDb().delete(accounts).where(eq(accounts.id, accountId)); }
   if (userId) await getDb().delete(users).where(eq(users.id, userId));
  });

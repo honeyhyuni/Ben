@@ -7,6 +7,7 @@ import { requireAuth } from "@/lib/auth/request-auth";
 import { currentRole } from "@/lib/auth/roles";
 import { readRequestBody } from "@/lib/request-body";
 import { AppError, jsonError } from "@/lib/http";
+import { audit } from "@/lib/operations/audit";
 export async function PATCH(req:NextRequest,ctx:{params:Promise<{userId:string}>}) {
  try {
   const auth=await requireAuth(req);
@@ -24,6 +25,7 @@ export async function PATCH(req:NextRequest,ctx:{params:Promise<{userId:string}>
     if(admins.filter(a=>a.status==="ACTIVE").length<=1) throw new AppError(409,"LAST_SUPER_ADMIN","마지막 최고관리자는 해제할 수 없습니다.");
    }
    const [updated]=await tx.update(users).set({systemRole:body.systemRole,updatedAt:new Date()}).where(eq(users.id,userId)).returning({id:users.id,systemRole:users.systemRole});
+   await audit(tx,auth.userId,"STAFF","ROLE_CHANGE",userId,undefined,{before:target.systemRole,after:body.systemRole});
    return updated;
   });
   return NextResponse.json(result);

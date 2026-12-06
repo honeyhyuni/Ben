@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { accountManagementEvents, accountManagerAssignments, accountMembers, accounts, depositTransactions, localCredentials, users } from "@/db/schema";
+import { activities, accountManagementEvents, accountManagerAssignments, accountMembers, accounts, depositTransactions, localCredentials, users } from "@/db/schema";
 import { issueTokenPair } from "@/lib/auth/jwt";
 import { createSession, revokeSession, sessionExists } from "@/lib/auth/session-store";
 import { completeOAuth } from "@/lib/auth/service";
@@ -63,6 +63,7 @@ describe.skipIf(process.env.BEN_ADMIN_CUSTOMERS_HTTP_TEST !== "1")("administrato
     await db.delete(depositTransactions).where(inArray(depositTransactions.accountId, accountIds));
     await db.delete(localCredentials).where(inArray(localCredentials.memberId, memberIds));
     await db.delete(accountMembers).where(inArray(accountMembers.id, memberIds));
+    await db.delete(activities).where(inArray(activities.actorUserId, userIds));
     await db.delete(accounts).where(inArray(accounts.id, accountIds));
     await db.delete(users).where(inArray(users.id, userIds));
     userIds.length = accountIds.length = memberIds.length = 0;

@@ -5,6 +5,7 @@ import type { AuthContext } from "@/lib/auth/types";
 import { revokeMemberSessions } from "@/lib/auth/session-store";
 import { AppError } from "@/lib/http";
 import { assertCustomerAdmin } from "./auth";
+import { audit } from "@/lib/operations/audit";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 async function lockCustomer(tx: Tx, actor: AuthContext, id: string, superOnly = false) {
@@ -39,6 +40,7 @@ export async function assignManager(actor: AuthContext, id: string, input: { man
     } else await tx.delete(accountManagerAssignments).where(eq(accountManagerAssignments.accountId, id));
     await tx.insert(accountManagementEvents).values({ accountId: id, actorUserId: actor.userId, action: "MANAGER_CHANGED",
       reason: input.reason, before: { managerUserId: previous }, after: { managerUserId: input.managerUserId } });
+    await audit(tx,actor.userId,"CUSTOMER","MANAGER_CHANGED",id,input.reason,{managerUserId:input.managerUserId},id);
     return { accountId: id, managerUserId: input.managerUserId, changed: true };
   });
 }
@@ -57,6 +59,7 @@ export async function changeCustomerStatus(actor: AuthContext, id: string, input
     await tx.update(accounts).set({ active: input.active, updatedAt: new Date() }).where(eq(accounts.id, id));
     await tx.insert(accountManagementEvents).values({ accountId: id, actorUserId: actor.userId, action: "STATUS_CHANGED",
       reason: input.reason, before: { active: account.active }, after: { active: input.active } });
+    await audit(tx,actor.userId,"CUSTOMER","STATUS_CHANGED",id,input.reason,{active:input.active},id);
     return { accountId: id, active: input.active, status: input.active ? "ACTIVE" : "SUSPENDED", changed: true };
   });
 }

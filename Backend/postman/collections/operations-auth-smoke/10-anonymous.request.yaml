@@ -1,0 +1,13 @@
+$kind: http-request
+name: /api/admin/dashboard rejects anonymous
+order: 10000
+method: GET
+url: "{{baseUrl}}/api/admin/dashboard"
+settings:
+  disableCookies: true
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("anonymous request is rejected", () => pm.response.to.have.status(401));
+      pm.test("structured error", () => pm.expect(pm.response.json().error.code).to.be.a("string"));

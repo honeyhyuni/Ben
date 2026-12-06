@@ -29,6 +29,104 @@ tags:
     description: 고객사별 거래 공장 조회와 메모 관리
 
 paths:
+  # BEGIN OPERATIONS
+  /api/admin/factories:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories'
+  /api/admin/factories/{factoryId}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories~1{factoryId}'
+  /api/admin/factories/{factoryId}/accounts/{accountId}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories~1{factoryId}~1accounts~1{accountId}'
+  /api/admin/factories/{factoryId}/notes:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories~1{factoryId}~1notes'
+  /api/admin/factories/{factoryId}/issues:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories~1{factoryId}~1issues'
+  /api/admin/factories/{factoryId}/issues/{issueId}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories~1{factoryId}~1issues~1{issueId}'
+  /api/admin/notices:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1notices'
+  /api/admin/notices/{noticeId}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1notices~1{noticeId}'
+  /api/notices:
+    $ref: './operations-openapi.json#/paths/~1api~1notices'
+  /api/notices/{noticeId}:
+    $ref: './operations-openapi.json#/paths/~1api~1notices~1{noticeId}'
+  /api/notices/{noticeId}/read:
+    $ref: './operations-openapi.json#/paths/~1api~1notices~1{noticeId}~1read'
+  /api/admin/factories/{factoryId}/files:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories~1{factoryId}~1files'
+  /api/admin/factories/{factoryId}/files/{fileId}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories~1{factoryId}~1files~1{fileId}'
+  /api/admin/factories/{factoryId}/files/{fileId}/download:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1factories~1{factoryId}~1files~1{fileId}~1download'
+  /api/factories/{factoryId}/files/{fileId}/download:
+    $ref: './operations-openapi.json#/paths/~1api~1factories~1{factoryId}~1files~1{fileId}~1download'
+  /api/admin/notices/{noticeId}/files:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1notices~1{noticeId}~1files'
+  /api/admin/notices/{noticeId}/files/{fileId}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1notices~1{noticeId}~1files~1{fileId}'
+  /api/admin/notices/{noticeId}/files/{fileId}/download:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1notices~1{noticeId}~1files~1{fileId}~1download'
+  /api/notices/{noticeId}/files:
+    $ref: './operations-openapi.json#/paths/~1api~1notices~1{noticeId}~1files'
+  /api/notices/{noticeId}/files/{fileId}/download:
+    $ref: './operations-openapi.json#/paths/~1api~1notices~1{noticeId}~1files~1{fileId}~1download'
+  /api/admin/staff:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1staff'
+  /api/admin/staff/{userId}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1staff~1{userId}'
+  /api/admin/finance/capital:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1capital'
+  /api/admin/finance/capital/{month}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1capital~1{month}'
+  /api/admin/finance/capital/{month}/confirm:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1capital~1{month}~1confirm'
+  /api/admin/finance/capital/{month}/reopen:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1capital~1{month}~1reopen'
+  /api/admin/finance/capital/{month}/export:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1capital~1{month}~1export'
+  /api/admin/finance/sales:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1sales'
+  /api/admin/finance/sales/{month}:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1sales~1{month}'
+  /api/admin/finance/sales/{month}/confirm:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1sales~1{month}~1confirm'
+  /api/admin/finance/sales/{month}/reopen:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1sales~1{month}~1reopen'
+  /api/admin/finance/sales/{month}/export:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1finance~1sales~1{month}~1export'
+  /api/admin/activities:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1activities'
+  /api/admin/deposit/transactions:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1deposit~1transactions'
+  /api/admin/deposit/summary:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1deposit~1summary'
+  /api/admin/deposit/requests:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1deposit~1requests'
+  /api/admin/deposit/requests/approve:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1deposit~1requests~1approve'
+  /api/admin/deposit/requests/reject:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1deposit~1requests~1reject'
+  /api/admin/notifications:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1notifications'
+  /api/admin/notifications/{id}/read:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1notifications~1{id}~1read'
+  /api/admin/dashboard:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1dashboard'
+  /api/admin/search:
+    $ref: './operations-openapi.json#/paths/~1api~1admin~1search'
+  /api/dashboard:
+    $ref: './operations-openapi.json#/paths/~1api~1dashboard'
+  /api/search:
+    $ref: './operations-openapi.json#/paths/~1api~1search'
+  /api/notifications:
+    $ref: './operations-openapi.json#/paths/~1api~1notifications'
+  /api/notifications/{id}/read:
+    $ref: './operations-openapi.json#/paths/~1api~1notifications~1{id}~1read'
+  /api/auth/recovery/account:
+    $ref: './operations-openapi.json#/paths/~1api~1auth~1recovery~1account'
+  /api/auth/recovery/password:
+    $ref: './operations-openapi.json#/paths/~1api~1auth~1recovery~1password'
+  # END OPERATIONS
   /api/admin/customers:
     $ref: './admin-customers-openapi.json#/paths/~1api~1admin~1customers'
   /api/admin/customers/managers:
@@ -174,7 +272,7 @@ paths:
               required: [phone, purpose]
               properties:
                 phone: { type: string, example: "01012345678" }
-                purpose: { type: string, enum: [MAIN_SIGNUP, SUB_SIGNUP, SSO_SIGNUP] }
+                purpose: { type: string, enum: [MAIN_SIGNUP, SUB_SIGNUP, SSO_SIGNUP, ACCOUNT_RECOVERY, PASSWORD_RESET] }
       responses:
         "202": { description: 발송 접수 }
         "429": { description: 60초 이내 재발송 제한 }
@@ -193,7 +291,7 @@ paths:
               properties:
                 phone: { type: string, example: '01012345678' }
                 code: { type: string, pattern: '^\d{6}$' }
-                purpose: { type: string, enum: [MAIN_SIGNUP, SUB_SIGNUP, SSO_SIGNUP] }
+                purpose: { type: string, enum: [MAIN_SIGNUP, SUB_SIGNUP, SSO_SIGNUP, ACCOUNT_RECOVERY, PASSWORD_RESET] }
       responses:
         "200":
           description: verificationToken 발급(10분, 1회 사용)

@@ -1,5 +1,22 @@
 # BEN Backend Agent Notes
 
+## 운영 API 확장 및 정책 정정 (2026-12-06)
+- 이 항목과 docs/current-context.md가 최신 기준이다. 이전 즉시 반영 정책은 폐기.
+- 예치금: 모든 수기 등록·취소는 PENDING, SUPER_ADMIN 승인 시에만 원장 반영. 본인 등록도 대기 후 본인 승인 가능. 반려 사유 필수, 음수 잔액 허용. 고객은 승인 내역만 조회.
+- deposit_requests와 deposit_transactions 분리. 요청키 멱등성, 원자적 배치 승인/반려, 중복 취소 방지, 동시 승인 한 번 반영. 기존 고객사 상세 POST도202 승인 요청으로 변경.
+- operator_notifications: 최고관리자 승인 요청 및 등록자 결과 알림, 본인 읽음. 웹 푸시는 미구현/추후.
+- 공장 운영 프로필·연결·메모·이슈·공개 범위 첨부, 공지 초안/기간/대상/읽음/첨부, 운영자 생성/권한/정지, 활동 이력 추가. 운영자 생성은 메일 초대가 아닌 직접 발급.
+- 재무 CNY 수기 CAPITAL/SALES, SUPER_ADMIN 전용. revision 기반 편집 충돌 방지, 확정 후 잠금/사유 재개방, 합계·차액, CSV.
+- 범위 내 실제 통계 대시보드/검색/알림, my-info memberLimit 추가. 제외 영역을 더미 값으로 반환하지 않는다.
+- ACCOUNT_RECOVERY/PASSWORD_RESET SMS 목적, 일회용 증명·원자적 verify 및 복구 API. 재설정 시 사용자 전체 세션 폐기, 로그인에서 비밀번호 해시 재확인.
+- src/lib/operations에 영역별 분리. 프론트 변경 없음. 제조·사입 신규 업무, ComingSoon 운송정산/사이트관리/공급사DB는 제외.
+- migration0013(운영9테이블 및 factory_files.visibility),0014(승인/알림2테이블) 로컬 적용. 기존 원장 보존, 소급 승인 없음.
+- 파일은 보호된 invoices 객체 저장 범위 재사용, 논리 소유권은 각 첨부 테이블. 고객 내부 파일 차단, 기존 목업 파일은 실제 객체 없으면409.
+- 명세 operations-api.md/operations-openapi.json, 기존 deposit-api.md/deposit-openapi.json/openapi.yaml 갱신. 생성기 scripts/generate-operations-spec.mjs.
+- 검증 완료: 16파일 59테스트 통과, 타입/린트/운영 빌드 통과, Postman13요청·26assertions 통과. 운영 빌드 로컬3002에서 신규 운영/고객사 검증. 외부 SMS/운영데이터 사용 없음. 상세 docs/operations-validation.md 참조.
+- 현재 브랜치 feat/be-operations-api. 운영 배포하지 않음. 원격 반영 여부는 Git 이력 참조. 다음 배포에0013/0014 migration 필요.
+
+
 ## 현재 기준과 이번 변경 (2026-12-02)
 - 운영 배포 검증: 관리자/MAIN 로그인, 목록·상세·담당자 후보 200, 고객 접근403·미인증401, 담당자/상태 동일 값 변경 changed=false, my-info200, 폐기 가입410. 검증 세션 로그아웃 완료. 실제 고객 상태 변경 없음. DB 백업 /opt/ben/backups/before-customers-20261202.dump (DB 서버), 이전 compose /opt/ben/compose.before-customers.yml (앱 서버). Docker 빌드·타입·린트 통과.
 - 최신 정책·남은 과제는 [docs/current-context.md](docs/current-context.md)를 먼저 확인한다. 아래 날짜별 내용은 당시 변경 이력이다.

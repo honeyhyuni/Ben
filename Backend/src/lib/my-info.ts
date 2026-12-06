@@ -49,6 +49,7 @@ async function requireActiveMember(actor: AuthContext) {
       accountId: accounts.id,
       accountCode: accounts.code,
       accountName: accounts.name,
+      memberLimit: accounts.memberLimit,
       customerNo: accounts.customerNo,
       nameEn: accounts.nameEn,
       ceoName: accounts.ceoName,
@@ -164,6 +165,7 @@ export async function getMyInfo(actor: AuthContext) {
     addresses,
     benManager,
     account: {
+      memberLimit: member.memberLimit,
       loginId: credentials[0]?.loginId ?? null,
       authMethod: member.authMethod,
       linkedProviders: identities,

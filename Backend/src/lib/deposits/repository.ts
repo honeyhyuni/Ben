@@ -4,6 +4,7 @@ import { accounts, depositTransactions as ledger, depositSchedules, depositAlert
 import { AppError } from "@/lib/http";
 import { listQuery, transactionInput } from "./schemas";
 import type { z } from "zod";
+import { audit } from "@/lib/operations/audit";
 
 export async function assertAccount(id: string) {
   const [account] = await getDb().select({ id: accounts.id }).from(accounts).where(and(eq(accounts.id, id), eq(accounts.active, true))).limit(1);
@@ -78,6 +79,7 @@ export async function postTransaction(accountId: string, actor: string, input: z
       if (reversed) throw new AppError(409, "ALREADY_REVERSED", "이미 취소한 거래입니다.");
     }
     const [entry] = await tx.insert(ledger).values({ accountId, createdBy: actor, ...input, reversalOf }).returning();
+    await audit(tx, actor, "DEPOSIT", reversalOf ? "REVERSE" : "POST", entry.id, undefined, { amount: entry.amount }, accountId);
     return entry;
   });
 }

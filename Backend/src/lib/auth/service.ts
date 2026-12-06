@@ -41,12 +41,19 @@ function invitationHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-async function startSession(context: Omit<AuthContext, "sessionId">) {
+async function startSession(context: Omit<AuthContext, "sessionId">, expectedPasswordHash?: string) {
   return getDb().transaction(async tx => {
     // Serialize new logins with customer suspension/session revocation.
     const [account] = await tx.select({ active: accounts.active }).from(accounts)
       .where(eq(accounts.id, context.accountId)).for("update");
     if (!account?.active) throw new AppError(403, "ACCOUNT_DISABLED", "비활성화된 계정입니다.");
+    const [user] = await tx.select().from(users).where(eq(users.id, context.userId)).for("update");
+    const [member] = await tx.select().from(accountMembers).where(and(eq(accountMembers.id, context.memberId), eq(accountMembers.userId, context.userId), eq(accountMembers.accountId, context.accountId)));
+    if (user?.status !== "ACTIVE" || member?.status !== "ACTIVE") throw new AppError(403, "ACCOUNT_DISABLED", "비활성화된 계정입니다.");
+    if (expectedPasswordHash) {
+      const [credential] = await tx.select().from(localCredentials).where(eq(localCredentials.memberId, context.memberId));
+      if (member.authMethod === "SSO_ONLY" || credential?.passwordHash !== expectedPasswordHash) throw new AppError(401, "INVALID_CREDENTIALS", "인증 정보가 변경되었습니다. 다시 로그인하세요.");
+    }
     const authContext: AuthContext = { ...context, sessionId: randomUUID() };
     const tokens = await issueTokenPair(authContext);
     await createSession(authContext, tokens.refreshToken, tokens.refreshExpiresAt);
@@ -182,7 +189,7 @@ export async function loginMainWithPassword(input: { email: string; password: st
     memberId: match.memberId,
     memberType: "MAIN",
     role: match.role,
-  });
+  }, match.passwordHash);
 }
 
 export async function loginSubWithPassword(input: {
@@ -230,7 +237,7 @@ export async function loginSubWithPassword(input: {
     memberId: match.memberId,
     memberType: "SUB",
     role: match.role,
-  });
+  }, match.passwordHash);
 }
 
 export async function loginWithPassword(input: {

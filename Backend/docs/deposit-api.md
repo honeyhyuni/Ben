@@ -1,6 +1,6 @@
 # 예치금 API (CNY)
 고객은 MAIN/SUB 모두 조회·다운로드만 가능하다. 모든 API는 기존 Bearer JWT 또는 인증 쿠키가 필요하다.
-운영자 쓰기는 활성 BEN_ADMIN 사용자만 가능하며 SUB는 운영자 역할이 있어도 금지된다.
+운영자 쓰기는 활성 ADMIN/SUPER_ADMIN만 가능하다. 모든 수기 등록·취소는 승인 대기로 저장하며 SUPER_ADMIN 승인 후 잔액에 반영한다. 최고관리자 본인 등록도 동일하다. 고객 MAIN/SUB는 읽기 전용이다.
 고객사 범위는 JWT accountId로 결정한다. 운영자 URL의 accountId는 UUID다.
 
 ## 고객
@@ -16,7 +16,7 @@
 잔액은 기간 필터 전에 전체 거래의 거래일·등록시각·ID 순으로 계산한다.
 요약 totalCharged/totalUsed는 정정 포함 전체 양수/음수 흐름 합계다.
 asOf는 마지막 등록 시각(빈 내역은 null), next는 없으면 null.
-알림 읽음 저장은 구현하지 않았으므로 unread 필드는 반환하지 않는다.
+알림 읽음은 /api/notifications 및 /api/notifications/{id}/read에서 관리한다. 기존 /api/deposit/alerts 응답은 유지한다.
 송금 계좌 미등록 시 빈 배열, 인보이스 미등록 시 빈 배열이다. 다운로드 버튼은 invoices 유무로 제어한다.
 
 ## BEN 운영자
@@ -29,17 +29,17 @@ asOf는 마지막 등록 시각(빈 내역은 null), next는 없으면 null.
 - POST /alerts: { type: "correction" | "topup" | "confirmed", message: "...", link?: "history" | "invoice" }
 - POST /invoices: multipart/form-data의 file(PDF, 최대 2MB)
 
-등록 성공 201, 일정 상태 변경 200. 입력 오류 400, 미인증 401, 권한 없음 403, 타사/없는 리소스 404, 중복 취소·요청키 충돌 409.
+거래 등록·취소 성공 202(DepositRequest), 그 외 등록201/일정 상태 변경200. 승인 API와 응답은 [operations-api.md](operations-api.md) 참조. 입력 오류 400, 미인증 401, 권한 없음 403, 타사/없는 리소스 404, 중복 취소·요청키 충돌 409.
 입출금 원본 수정/삭제 API는 제공하지 않는다. 취소 거래를 추가한 후 올바른 금액의 새 거래를 등록한다.
 동일 고객사 requestKey 재시도는 같은 내역을 반환하고, 내용이 다르면 409.
-예정 완료는 잔액을 변경하지 않는다. 실제 출금은 운영자가 별도로 음수 거래를 등록한다.
+예정 완료는 잔액을 변경하지 않는다. 실제 출금은 운영자가 음수 거래를 요청하고 최고관리자가 승인한다.
 현재 음수 잔액은 허용한다. 별도 잔액 조정 필드를 제공하지 않는다.
-PDF는 private object storage 설정 전까지 DB base64로 보관하며 파일별 고객사 권한 확인 후 반환한다.
+신규 PDF는 설정된 private object storage로 저장한다. 과거 DB base64 파일은 호환 읽기를 유지한다.
 
 ## 데이터
-deposit_transactions / deposit_schedules / deposit_alerts / deposit_invoices / remittance_accounts.
+deposit_requests(승인 요청) / operator_notifications(운영 알림) / deposit_transactions(승인 원장) / deposit_schedules / deposit_alerts / deposit_invoices / remittance_accounts.
 remittance_accounts는 운영팀이 bank, swift, account, holder, address, active 값을 사전 등록한다.
-프론트는 아직 목업 상태이며 위 응답 계약으로 연동해야 한다.
+프론트 코드는 이 작업에서 수정하지 않았다. 수기 등록 응답202와 승인 API를 연결해야 한다.
 
 
 ## 파일 저장 (2026-12-02)

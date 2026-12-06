@@ -1,0 +1,6 @@
+$kind: collection
+name: BEN operations authentication smoke
+variables:
+  baseUrl: http://localhost:3000
+auth:
+  type: noauth

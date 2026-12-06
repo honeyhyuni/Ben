@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 export * from "./purchase-schema";
+export * from "./operations-schema";
 
 export const depositTransactions = pgTable("deposit_transactions", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -501,6 +502,7 @@ export const factoryFiles = pgTable(
       .references(() => factories.id, { onDelete: "cascade" }),
     accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    visibility: text("visibility").notNull().default("CUSTOMERS"),
     objectKey: text("object_key").notNull().unique(),
     contentType: text("content_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),

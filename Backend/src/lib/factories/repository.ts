@@ -176,6 +176,7 @@ export function findFactoryFiles(accountId: string, factoryId: string) {
     .where(
       and(
         eq(factoryFiles.factoryId, factoryId),
+        eq(factoryFiles.visibility, "CUSTOMERS"),
         or(isNull(factoryFiles.accountId), eq(factoryFiles.accountId, accountId)),
       ),
     )

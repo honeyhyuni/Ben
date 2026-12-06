@@ -66,19 +66,25 @@ export async function verifyPhoneCode(rawPhone: string, code: string, purpose: s
   const phone = normalizePhone(rawPhone);
   const redis = await ensureRedisConnected();
   const key = `auth:sms:code:${phone}`;
-  const raw = await redis.get(key);
-  if (!raw) throw new AppError(400, "SMS_CODE_EXPIRED", "인증번호가 만료되었습니다.");
-  const record = JSON.parse(raw) as { hash: string; purpose: string; attempts: number };
-  if (record.purpose !== purpose) throw new AppError(400, "SMS_PURPOSE_MISMATCH", "인증 요청 목적이 일치하지 않습니다.");
-  if (record.hash !== codeHash(phone, code)) {
-    record.attempts += 1;
-    if (record.attempts >= 5) await redis.del(key);
-    else await redis.set(key, JSON.stringify(record), "KEEPTTL");
-    throw new AppError(400, "SMS_CODE_INVALID", "인증번호가 올바르지 않습니다.");
-  }
-  await redis.del(key);
   const token = randomBytes(32).toString("base64url");
-  await redis.set(`auth:sms:verified:${token}`, JSON.stringify({ phone, purpose }), "EX", VERIFIED_TTL_SECONDS);
+  const result = Number(await redis.eval(`
+    local raw = redis.call('GET', KEYS[1])
+    if not raw then return 0 end
+    local record = cjson.decode(raw)
+    if record.purpose ~= ARGV[1] then return -1 end
+    if record.hash ~= ARGV[2] then
+      record.attempts = record.attempts + 1
+      if record.attempts >= 5 then redis.call('DEL', KEYS[1])
+      else redis.call('SET', KEYS[1], cjson.encode(record), 'KEEPTTL') end
+      return -2
+    end
+    redis.call('DEL', KEYS[1])
+    redis.call('SET', KEYS[2], ARGV[3], 'EX', ARGV[4])
+    return 1
+  `, 2, key, `auth:sms:verified:${token}`, purpose, codeHash(phone, code), JSON.stringify({ phone, purpose }), VERIFIED_TTL_SECONDS));
+  if (result === 0) throw new AppError(400, "SMS_CODE_EXPIRED", "인증번호가 만료되었습니다.");
+  if (result === -1) throw new AppError(400, "SMS_PURPOSE_MISMATCH", "인증 목적이 일치하지 않습니다.");
+  if (result !== 1) throw new AppError(400, "SMS_CODE_INVALID", "인증번호가 올바르지 않습니다.");
   return { verificationToken: token, phone, expiresIn: VERIFIED_TTL_SECONDS };
 }
 

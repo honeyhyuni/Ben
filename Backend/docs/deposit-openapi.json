@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BEN Deposit API",
-    "version": "1.0.0"
+    "version": "2026-12-06"
   },
   "servers": [
     {
@@ -845,12 +845,12 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "성공",
+          "202": {
+            "description": "승인 대기 요청 저장. 잔액 미반영. 최고관리자 본인 등록·취소도 동일.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "./operations-openapi.json#/components/schemas/DepositRequest"
                 }
               }
             }
@@ -924,12 +924,12 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "성공",
+          "202": {
+            "description": "승인 대기 요청 저장. 잔액 미반영. 최고관리자 본인 등록·취소도 동일.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "./operations-openapi.json#/components/schemas/DepositRequest"
                 }
               }
             }

@@ -151,7 +151,7 @@ describe.skipIf(process.env.BEN_PURCHASE_DB_TEST !== "1")("purchase database int
     expect(await getDb().select().from(purchaseProducts).where(eq(purchaseProducts.productNumber, freshNumber))).toHaveLength(0);
   });
   it.skipIf(process.env.BEN_PURCHASE_HTTP_TEST !== "1")("real HTTP: roles, catalog, cart, order, tenant boundaries", async () => {
-    const base = "http://localhost:3000";
+    const base = process.env.BEN_TEST_BASE_URL ?? "http://localhost:3000";
     async function token(auth: AuthContext) {
       const pair = await issueTokenPair(auth); await createSession(auth, pair.refreshToken, pair.refreshExpiresAt); sessions.push(auth.sessionId); return pair.accessToken;
     }

@@ -6,16 +6,20 @@ import { FactoryGradeBadge } from '@/components/factory/grade-badge'
 import { SearchInput } from '@/components/form/search-input'
 import { yuan } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { factories, type Factory } from '@/mocks/factories'
+import { useFactories, type FactoryRow as Factory } from './data'
 
 const COLS = 'lg:grid lg:grid-cols-[minmax(0,1fr)_100px_80px_80px_130px_80px_20px] lg:items-center lg:gap-4'
 
 function FactoryName({ f }: { f: Factory }) {
   return (
     <div className="flex min-w-0 items-center gap-3.5">
-      <div aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted text-subtle-foreground">
-        <FileText className="size-5" />
-      </div>
+      {f.photoUrl ? (
+        <img src={f.photoUrl} alt="" className="size-14 shrink-0 rounded-xl object-cover" />
+      ) : (
+        <div aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted text-subtle-foreground">
+          <FileText className="size-5" />
+        </div>
+      )}
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           <span className="truncate text-[15px] font-bold">{f.name}</span>
@@ -32,6 +36,7 @@ function FactoryName({ f }: { f: Factory }) {
 export default function Factories() {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
+  const { data: factories = [], isPending, isError } = useFactories()
 
   const q = query.trim().toLowerCase()
   const rows = factories.filter(
@@ -67,16 +72,16 @@ export default function Factories() {
       <div className="overflow-hidden rounded-2xl bg-card ring-1 ring-border">
         <div className={cn(COLS, 'hidden border-b px-6 py-3.5 text-xs text-muted-foreground lg:grid')}>
           <span>{t('factories.cols.factory')}</span>
-          {stats(factories[0]).map((s) => (
-            <span key={s.label} className="text-right">
-              {s.label}
+          {(['onTime', 'defect', 'deals', 'amount', 'lead'] as const).map((c) => t(`factories.cols.${c}`)).map((label) => (
+            <span key={label} className="text-right">
+              {label}
             </span>
           ))}
           <span />
         </div>
 
         {rows.length === 0 ? (
-          <p className="py-16 text-center text-sm text-muted-foreground">{t('factories.empty')}</p>
+          <p className="py-16 text-center text-sm text-muted-foreground">{t(isPending ? 'factories.loading' : isError ? 'factories.loadError' : 'factories.empty')}</p>
         ) : (
           <ul className="divide-y divide-divider">
             {rows.map((f) => (

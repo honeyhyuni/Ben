@@ -6,7 +6,6 @@ import { Trans, useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { factoryOptions } from '@/mocks/new-order'
 import type { ReorderState } from '../products/reorder'
 import { BasicInfoSection } from './basic-info-section'
 import { NextSteps, OrderSummary } from './order-summary'
@@ -34,8 +33,8 @@ const EMPTY: DefaultValues<NewOrderForm> = {
 
 /** 제작 제품의 "리오더 진행"으로 들어오면 임시저장 대신 그 제품으로 채운다 */
 function fromReorder({ productName, factoryId }: ReorderState): DefaultValues<NewOrderForm> {
-  const factory = factoryOptions.some((f) => f.value === factoryId) ? factoryId : 'ben'
-  return { ...EMPTY, productName, process: 'reorder', factory }
+  // 없는 공장이면 공장 선택지가 도착한 뒤 ScopeSection이 'ben'으로 돌린다
+  return { ...EMPTY, productName, process: 'reorder', factory: factoryId || 'ben' }
 }
 
 function loadDraft(): DefaultValues<NewOrderForm> {

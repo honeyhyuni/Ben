@@ -1,8 +1,9 @@
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Controller, useFormContext } from 'react-hook-form'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { destinations } from '@/mocks/new-order'
+import { useMyInfo } from '../my-info/data'
 import { Field } from '@/components/form/field'
 import { chipClass, Section } from './form-parts'
 import { SHIPPING_METHODS, type NewOrderForm } from './schema'
@@ -11,8 +12,19 @@ export function ShippingSection() {
   const { t } = useTranslation()
   const {
     control,
+    getValues,
+    setValue,
     formState: { errors },
   } = useFormContext<NewOrderForm>()
+  // 도착지는 내 정보의 배송지 목록
+  const { data: info } = useMyInfo()
+  const destinations = (info?.addresses ?? []).map((a) => ({ value: a.id, label: `${a.name} · ${a.address}` }))
+
+  // 임시저장에 남은 배송지가 지워졌으면 비운다
+  useEffect(() => {
+    const v = getValues('destination')
+    if (info && v && !info.addresses.some((a) => a.id === v)) setValue('destination', '')
+  }, [info, getValues, setValue])
 
   return (
     <Section step={5} title={t('newOrder.sections.shipping.title')} description={t('newOrder.sections.shipping.description')}>

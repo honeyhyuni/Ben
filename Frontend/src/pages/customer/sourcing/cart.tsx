@@ -220,7 +220,7 @@ export default function SourcingCart() {
     await queryClient.invalidateQueries({ queryKey: ['deposit'] })
     if (!res.ok) return onError(new Error(res.code))
     toast.success(t('sourcing.cartPage.ordered', { count: chosen.length }))
-    navigate('/tasks')
+    navigate('/sourcing/orders')
   }
 
   return (

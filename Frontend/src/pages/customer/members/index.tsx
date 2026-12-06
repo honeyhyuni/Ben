@@ -6,11 +6,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { memberLimit, type Member, type MembershipRequest } from '@/mocks/members'
-import { useDecideRequest, useMembers, useMembershipRequests } from './data'
+import { day } from '@/lib/format'
+import { memberLimit, useDecideRequest, useMembers, useMembershipRequests, type Member, type MembershipRequest } from './data'
 import { InviteCodeCard } from './invite-code-card'
-
-const day = (iso: string) => iso.slice(0, 10).replaceAll('-', '.')
 
 function Initial({ name, muted }: { name: string; muted?: boolean }) {
   return (
@@ -33,9 +31,11 @@ function RequestsCard() {
   // 거절은 되돌릴 수 없어 한 번 더 묻는다
   const [rejecting, setRejecting] = useState<MembershipRequest | null>(null)
 
-  const decide = (r: MembershipRequest, approve: boolean) => {
-    decideRequest(r, approve)
-    toast.success(t(approve ? 'members.approved' : 'members.rejected', { name: r.name }))
+  const [busy, setBusy] = useState(false)
+  const decide = async (r: MembershipRequest, approve: boolean) => {
+    setBusy(true)
+    if (await decideRequest(r, approve)) toast.success(t(approve ? 'members.approved' : 'members.rejected', { name: r.name }))
+    setBusy(false)
   }
 
   return (
@@ -60,10 +60,10 @@ function RequestsCard() {
               </div>
             </div>
             <div className="flex w-full gap-2 sm:w-auto">
-              <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setRejecting(r)}>
+              <Button variant="outline" className="flex-1 sm:flex-none" disabled={busy} onClick={() => setRejecting(r)}>
                 {t('members.reject')}
               </Button>
-              <Button className="flex-1 sm:flex-none" onClick={() => decide(r, true)}>
+              <Button className="flex-1 sm:flex-none" disabled={busy} onClick={() => decide(r, true)}>
                 {t('members.approve')}
               </Button>
             </div>

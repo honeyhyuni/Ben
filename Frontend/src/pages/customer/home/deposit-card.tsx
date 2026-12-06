@@ -3,14 +3,17 @@ import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { yuan } from '@/lib/format'
-import type { deposit as Deposit } from '@/mocks/customer-home'
+import { useDepositOverview } from '../deposit/data'
 import { CardLink } from './card-link'
 
-export function DepositCard({ deposit }: { deposit: typeof Deposit }) {
+export function DepositCard() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { data } = useDepositOverview()
+  // ponytail: BE는 가장 가까운 차감 예정 1건만 준다. 예정 합계가 필요해지면 BE에 합계를 요청한다
+  const deposit = { balance: data?.summary.balance ?? 0, scheduled: data?.summary.next?.amount ?? 0 }
   const shortage = Math.max(deposit.scheduled - deposit.balance, 0)
-  const ratio = Math.min(deposit.balance / deposit.scheduled, 1) * 100
+  const ratio = deposit.scheduled > 0 ? Math.min(Math.max(deposit.balance, 0) / deposit.scheduled, 1) * 100 : 100
 
   return (
     <Card>

@@ -12,3 +12,6 @@ export const won = (n: number) => `₩${num(Math.round(n))}`
 
 /** +1,234.50 / -1,234.50 (0은 부호 없음) */
 export const signed = (n: number) => `${n > 0 ? '+' : ''}${cny(n)}`
+
+/** 2026-03-04T... → 2026.03.04 (한국시간). 날짜만 온 값(2026-03-04)은 UTC 자정이라 한국시간으로도 같은 날 */
+export const day = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replaceAll('-', '.')

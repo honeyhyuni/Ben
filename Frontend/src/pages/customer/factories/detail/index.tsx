@@ -9,7 +9,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { yuan } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { findFactory, type Factory } from '@/mocks/factories'
+import { useFactory, useFactoryFiles, useSaveMemo, type FactoryDetail as Factory } from '../data'
 import { DialogForm } from '../../my-info/info-parts'
 import { FilesTab, HistoryTab, IssuesTab, ProductsTab } from './record-tabs'
 import { SummaryTab } from './summary-tab'
@@ -22,7 +22,7 @@ function TabContent({ tab, factory }: { tab: Tab; factory: Factory }) {
     case 'summary':
       return <SummaryTab factory={factory} />
     case 'history':
-      return <HistoryTab factory={factory} />
+      return <HistoryTab />
     case 'products':
       return <ProductsTab factory={factory} />
     case 'issues':
@@ -44,17 +44,20 @@ function BackLink() {
   )
 }
 
-/** 공장 메모. ponytail: 지금은 화면 안에서만 유지. 메모 API가 생기면 저장 연동 */
+/** 공장 메모 (우리 고객사만 보는 메모). 대표·관리자만 수정할 수 있다 */
 function MemoDialog({ open, onOpenChange, memo, onSave }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   memo: string
-  onSave: (memo: string) => void
+  onSave: (memo: string) => Promise<boolean>
 }) {
   const { t } = useTranslation()
-  const submit = (e: FormEvent<HTMLFormElement>) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    onSave(String(new FormData(e.currentTarget).get('memo') ?? ''))
+    if (!(await onSave(String(new FormData(e.currentTarget).get('memo') ?? '')))) {
+      toast.error(t('factories.memoFailed'))
+      return
+    }
     onOpenChange(false)
     toast.success(t('factories.memoSaved'))
   }
@@ -64,6 +67,7 @@ function MemoDialog({ open, onOpenChange, memo, onSave }: {
         <DialogForm title={t('factories.memoTitle')} description={t('factories.memoDescription')} onSubmit={submit}>
           <Textarea
             name="memo"
+            maxLength={2000}
             defaultValue={memo}
             rows={6}
             placeholder={t('factories.memoPlaceholder')}
@@ -86,20 +90,26 @@ function Stat({ value, label, good }: { value: string; label: string; good?: boo
 
 export default function FactoryDetail() {
   const { t } = useTranslation()
-  const factory = findFactory(useParams().id)
+  const id = useParams().id
+  const { data: factory, isPending, error } = useFactory(id)
+  const { data: files = [] } = useFactoryFiles(factory?.id)
+  const saveMemo = useSaveMemo(id ?? '')
   const [tab, setTab] = useState<Tab>('summary')
   const [memoOpen, setMemoOpen] = useState(false)
-  const [memo, setMemo] = useState('')
   const [showAllTags, setShowAllTags] = useState(false)
 
   if (!factory) {
+    const notFound = [400, 404].includes((error as (Error & { status?: number }) | null)?.status ?? 0)
     return (
       <div className="space-y-5">
         <BackLink />
-        <p className="rounded-2xl bg-card py-16 text-center text-sm text-muted-foreground ring-1 ring-border">{t('factories.notFound')}</p>
+        <p className="rounded-2xl bg-card py-16 text-center text-sm text-muted-foreground ring-1 ring-border">
+          {t(isPending ? 'factories.loading' : notFound ? 'factories.notFound' : 'factories.loadError')}
+        </p>
       </div>
     )
   }
+  const memo = factory.memo ?? ''
 
   const tags = showAllTags ? factory.tags : factory.tags.slice(0, TAG_LIMIT)
   const hiddenTags = factory.tags.length - TAG_LIMIT
@@ -111,10 +121,14 @@ export default function FactoryDetail() {
 
       {/* 공장 기본 정보 */}
       <section className="flex flex-col gap-5 rounded-2xl bg-card p-5 ring-1 ring-border sm:flex-row lg:p-6">
-        <div className="flex aspect-[4/3] shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-muted text-xs text-subtle-foreground sm:w-56">
-          <FileText className="size-5" />
-          {t('factories.photo')}
-        </div>
+        {factory.photoUrl ? (
+          <img src={factory.photoUrl} alt={factory.name} className="aspect-[4/3] shrink-0 rounded-xl object-cover sm:w-56" />
+        ) : (
+          <div className="flex aspect-[4/3] shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-muted text-xs text-subtle-foreground sm:w-56">
+            <FileText className="size-5" />
+            {t('factories.photo')}
+          </div>
+        )}
 
         <div className="min-w-0 flex-1 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -123,23 +137,29 @@ export default function FactoryDetail() {
               <FactoryGradeBadge grade={factory.grade} />
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" className="h-9" onClick={() => setMemoOpen(true)}>
-                <NotebookPen /> {t('factories.memo')}
-              </Button>
+              {factory.canEditMemo && (
+                <Button variant="outline" className="h-9" onClick={() => setMemoOpen(true)}>
+                  <NotebookPen /> {t('factories.memo')}
+                </Button>
+              )}
               <Button variant="outline" className="h-9" onClick={() => setTab('files')}>
-                <File /> {t('factories.files', { count: factory.files.length })}
+                <File /> {t('factories.files', { count: files.length })}
               </Button>
             </div>
           </div>
-          <div className="text-sm text-muted-foreground">{factory.legalName}</div>
-          <div className="flex items-center gap-2 text-sm">
-            <MapPin className="size-4 shrink-0 text-muted-foreground" />
-            {factory.address}
-          </div>
-          <div className="flex items-center gap-2 text-sm">
-            <UserRound className="size-4 shrink-0 text-muted-foreground" />
-            {t('factories.manager', { name: factory.manager })}
-          </div>
+          {factory.legalName && <div className="text-sm text-muted-foreground">{factory.legalName}</div>}
+          {factory.address && (
+            <div className="flex items-center gap-2 text-sm">
+              <MapPin className="size-4 shrink-0 text-muted-foreground" />
+              {factory.address}
+            </div>
+          )}
+          {factory.manager && (
+            <div className="flex items-center gap-2 text-sm">
+              <UserRound className="size-4 shrink-0 text-muted-foreground" />
+              {t('factories.manager', { name: factory.manager })}
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5 pt-1">
             {tags.map((tag) => (
               <span key={tag} className="rounded-md bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-foreground">
@@ -191,7 +211,7 @@ export default function FactoryDetail() {
         <TabContent tab={tab} factory={factory} />
       </div>
 
-      <MemoDialog open={memoOpen} onOpenChange={setMemoOpen} memo={memo} onSave={setMemo} />
+      <MemoDialog open={memoOpen} onOpenChange={setMemoOpen} memo={memo} onSave={saveMemo} />
     </div>
   )
 }

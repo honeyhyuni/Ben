@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import type { Factory } from '@/mocks/customer-home'
+import { useFactories } from '../factories/data'
 import { CardLink } from './card-link'
 
 function Stat({ value, label }: { value: string; label: string }) {
@@ -14,9 +14,12 @@ function Stat({ value, label }: { value: string; label: string }) {
   )
 }
 
-export function FactoryCard({ factories }: { factories: Factory[] }) {
+/** 거래 공장 상위 3곳 (목록 API 순서 그대로) */
+export function FactoryCard() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { data, isPending } = useFactories()
+  const factories = (data ?? []).slice(0, 3)
 
   return (
     <Card>
@@ -27,6 +30,9 @@ export function FactoryCard({ factories }: { factories: Factory[] }) {
         </CardAction>
       </CardHeader>
       <CardContent>
+        {factories.length === 0 && (
+          <p className="py-6 text-center text-sm text-muted-foreground">{t(isPending ? 'factories.loading' : 'home.factory.empty')}</p>
+        )}
         <ul className="divide-y divide-divider">
           {factories.map((f) => (
             <li key={f.id} className="py-3 first:pt-0">
@@ -36,10 +42,10 @@ export function FactoryCard({ factories }: { factories: Factory[] }) {
                   <span className="truncate text-sm font-bold">{f.name}</span>
                   <Badge variant="info">{t(`home.factory.grades.${f.grade}`)}</Badge>
                 </div>
-                <div className="text-xs text-muted-foreground">{f.description}</div>
+                <div className="text-xs text-muted-foreground">{[f.category, f.region].filter(Boolean).join(' · ')}</div>
               </div>
               <Stat value={`${f.onTimeRate}%`} label={t('home.factory.onTime')} />
-              <Stat value={t('units.cases', { count: f.activeOrders })} label={t('home.factory.activeOrders')} />
+              <Stat value={t('units.cases', { count: f.deals })} label={t('home.factory.deals')} />
               </Link>
             </li>
           ))}

@@ -6,57 +6,39 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { downloadCsv } from '@/lib/csv'
-import { num } from '@/lib/format'
+import { day, num } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Transaction } from '@/mocks/deposit'
+import { download, exportUrl, TX_PAGE_SIZE as PAGE_SIZE, useTransactions, type TxFilter } from './data'
 
-const PAGE_SIZE = 10
 const PERIODS = ['3m', '6m', '1y', 'all'] as const
 type Period = (typeof PERIODS)[number]
-const PERIOD_MONTHS: Record<Period, number | null> = { '3m': 3, '6m': 6, '1y': 12, all: null }
 
 const COLS = 'sm:grid sm:grid-cols-[48px_100px_minmax(0,1fr)_130px_130px] sm:items-center sm:gap-4'
 
-const parseDate = (d: string) => new Date(d.replaceAll('.', '-'))
-
-/** 입출금 내역: 입금/출금 필터, 기간, 엑셀(CSV) 다운로드, 페이지 나눔 */
-export function HistoryCard({ transactions, asOf }: { transactions: Transaction[]; asOf: string }) {
+/** 입출금 내역: 입금/출금 필터, 기간, 엑셀(CSV) 다운로드, 페이지 나눔. 거르기·페이지는 서버가 한다 */
+export function HistoryCard() {
   const { t } = useTranslation()
-  const [type, setType] = useState<'all' | Transaction['type']>('all')
+  const [type, setType] = useState<TxFilter['type']>('all')
   const [period, setPeriod] = useState<Period>('3m')
   const [page, setPage] = useState(1)
-
-  // ponytail: 목업은 잔액 기준일(asOf)부터 거꾸로 기간을 센다. API 연동 시 기간·페이지는 서버가 거른다
-  const months = PERIOD_MONTHS[period]
-  const from = parseDate(asOf)
-  if (months) from.setMonth(from.getMonth() - months)
-  const rows = transactions
-    .filter((x) => type === 'all' || x.type === type)
-    .filter((x) => !months || parseDate(x.date) >= from)
-
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const filter = { type, period }
+  const { data, isPending } = useTransactions(filter, page)
+  const total = data?.total ?? 0
+  const pageRows = data?.items ?? []
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const current = Math.min(page, pages)
-  const pageRows = rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
   const cny = (n: number) => t('units.cny', { amount: num(n) })
   const signed = (n: number) => (n > 0 ? `+${cny(n)}` : `-${cny(-n)}`)
 
   const periodItems = PERIODS.map((p) => ({ value: p, label: t(`deposit.periods.${p}`) }))
   const typeOptions = (['all', 'in', 'out'] as const).map((v) => ({ value: v, label: t(`deposit.filters.${v}`) }))
 
-  // 엑셀에서 바로 열리도록 BOM 붙인 CSV로 내려받는다
-  const exportCsv = () => {
-    const head = (['no', 'date', 'description', 'amount', 'balance'] as const).map((c) => t(`deposit.cols.${c}`))
-    const body = rows.map((x, i) => [i + 1, x.date, x.orderId ? `${x.description} (${x.orderId})` : x.description, x.amount, x.balance])
-    downloadCsv(`deposit-history-${asOf.replaceAll('.', '')}.csv`, [head, ...body])
-  }
-
   return (
     <Card id="deposit-history" className="scroll-mt-20">
       <CardHeader className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <CardTitle className="text-base">
           {t('deposit.historyTitle')}{' '}
-          <span className="ml-1 text-xs font-normal text-muted-foreground">{t('deposit.total', { count: rows.length })}</span>
+          <span className="ml-1 text-xs font-normal text-muted-foreground">{t('deposit.total', { count: total })}</span>
         </CardTitle>
         <div className="flex flex-wrap gap-2">
           <FilterChips
@@ -86,7 +68,7 @@ export function HistoryCard({ transactions, asOf }: { transactions: Transaction[
               ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" className="h-9" onClick={exportCsv} disabled={rows.length === 0}>
+          <Button variant="outline" className="h-9" onClick={() => download(exportUrl(filter))} disabled={total === 0}>
             <Download /> {t('deposit.excel')}
           </Button>
         </div>
@@ -102,7 +84,7 @@ export function HistoryCard({ transactions, asOf }: { transactions: Transaction[
         </div>
 
         {pageRows.length === 0 ? (
-          <p className="py-14 text-center text-sm text-muted-foreground">{t('deposit.empty')}</p>
+          <p className="py-14 text-center text-sm text-muted-foreground">{t(isPending ? 'deposit.loading' : 'deposit.empty')}</p>
         ) : (
           <ul className="divide-y divide-divider border-b border-divider max-sm:border-t">
             {pageRows.map((x, i) => (
@@ -110,7 +92,7 @@ export function HistoryCard({ transactions, asOf }: { transactions: Transaction[
                 <span className="hidden text-center text-muted-foreground tabular-nums sm:block">
                   {(current - 1) * PAGE_SIZE + i + 1}
                 </span>
-                <span className="w-full text-xs text-muted-foreground tabular-nums sm:w-auto sm:text-sm sm:text-foreground">{x.date}</span>
+                <span className="w-full text-xs text-muted-foreground tabular-nums sm:w-auto sm:text-sm sm:text-foreground">{day(x.date)}</span>
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{x.description}</span>
                   <Badge variant={x.type === 'in' ? 'info' : 'neutral'}>{t(`deposit.filters.${x.type}`)}</Badge>

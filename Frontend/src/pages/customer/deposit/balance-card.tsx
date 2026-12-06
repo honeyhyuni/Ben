@@ -1,8 +1,8 @@
 import { Download } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
-import { num } from '@/lib/format'
-import type { depositSummary } from '@/mocks/deposit'
+import { day, num } from '@/lib/format'
+import type { DepositSummary } from './data'
 
 /** 파란 잔액 카드: 잔액, 누적 충전/사용, 다음 차감 예정, 인보이스·TT 안내 버튼 */
 export function BalanceCard({
@@ -10,7 +10,7 @@ export function BalanceCard({
   onInvoice,
   onTtGuide,
 }: {
-  summary: typeof depositSummary
+  summary: DepositSummary
   onInvoice: () => void
   onTtGuide: () => void
 }) {
@@ -21,7 +21,7 @@ export function BalanceCard({
     <section className="flex flex-col rounded-2xl bg-primary p-6 text-primary-foreground lg:p-7">
       <h2 className="text-sm opacity-85">{t('deposit.balance')}</h2>
       <div className="mt-2 text-[34px] leading-tight font-extrabold tabular-nums lg:text-[44px]">{cny(s.balance)}</div>
-      <div className="mt-1.5 text-xs opacity-75">{t('deposit.asOf', { date: s.asOf })}</div>
+      {s.asOf && <div className="mt-1.5 text-xs opacity-75">{t('deposit.asOf', { date: day(s.asOf) })}</div>}
 
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
         <span>
@@ -33,10 +33,12 @@ export function BalanceCard({
         </span>
       </div>
 
-      <div className="mt-5 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-white/20 pt-5 text-[13px]">
-        <span className="opacity-90">{t('deposit.next', { label: s.next.label })}</span>
-        <b className="tabular-nums">{t('deposit.nextValue', { date: s.next.date, amount: cny(s.next.amount) })}</b>
-      </div>
+      {s.next && (
+        <div className="mt-5 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-white/20 pt-5 text-[13px]">
+          <span className="opacity-90">{t('deposit.next', { label: s.next.label })}</span>
+          <b className="tabular-nums">{t('deposit.nextValue', { date: day(s.next.date), amount: cny(s.next.amount) })}</b>
+        </div>
+      )}
 
       <div className="mt-6 grid gap-2.5 sm:grid-cols-2 lg:mt-auto lg:pt-6">
         <Button className="h-12 bg-white font-bold text-primary hover:bg-white/90" onClick={onInvoice}>

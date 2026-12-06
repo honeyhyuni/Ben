@@ -1,6 +1,5 @@
 // 고객 홈 화면용 임시 데이터. API 연동 시 교체한다.
 import type { OrderStatus } from '@/components/order/order-status-badge'
-import { depositSummary } from './deposit'
 import { profile } from './my-info'
 
 // ponytail: role은 /api/auth/me 연동 전까지 고정값. 대표(OWNER)만 직원 관리 메뉴가 보인다
@@ -37,11 +36,6 @@ export const todos: TodoItem[] = [
     meta: 'BEN-2026-0003 · 변경 납기 확인 필요',
   },
 ]
-
-export const deposit = {
-  balance: depositSummary.balance,
-  scheduled: 42000, // 차감 예정 (잔금). 출고 전까지 차감
-}
 
 export type OrderFilter = 'needs_check' | 'quote_pending' | 'in_production' | 'shipping'
 
@@ -160,19 +154,4 @@ export const notices: Notice[] = [
     date: '2026.08.20',
     body: '9월 선적분부터 닝보·상하이 출발 해운 운임이 약 8% 인상됩니다. 진행 중인 오더는 견적 당시 운임이 적용돼요.',
   },
-]
-
-export type Factory = {
-  id: string
-  name: string
-  grade: 'excellent' | 'good'
-  description: string
-  onTimeRate: number
-  activeOrders: number
-}
-
-export const factories: Factory[] = [
-  { id: 'f1', name: '세진가방', grade: 'excellent', description: '가방 · 중국 선전', onTimeRate: 96, activeOrders: 0 },
-  { id: 'f2', name: 'FOC의류', grade: 'excellent', description: '의류 · 중국 광저우', onTimeRate: 89, activeOrders: 1 },
-  { id: 'f3', name: '신탕청바지', grade: 'good', description: '데님 · 중국 광저우', onTimeRate: 92, activeOrders: 1 },
 ]

@@ -4,13 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { cn } from '@/lib/utils'
-import type { DepositAlert } from '@/mocks/deposit'
+import { day } from '@/lib/format'
+import type { DepositAlert } from './data'
 
 const VISIBLE = 3
 const TYPE_BADGE = { correction: 'neutral', topup: 'warning', confirmed: 'success' } as const
 
-/** BEN이 보낸 예치금 안내. 읽지 않은 알림은 강조 */
+/** BEN이 보낸 예치금 안내. ponytail: BE에 읽음 저장이 없어 읽지 않음 표시는 뺐다 */
 export function AlertsCard({
   alerts,
   onLink,
@@ -29,20 +29,13 @@ export function AlertsCard({
         <span className="text-xs text-muted-foreground">{t('deposit.alertsDescription')}</span>
       </CardHeader>
       <CardContent className="space-y-2.5">
+        {alerts.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{t('deposit.noAlerts')}</p>}
         <ul className="space-y-2.5">
           {rows.map((a) => (
-            <li
-              key={a.id}
-              className={cn('space-y-2 rounded-xl border p-4', a.unread && 'border-primary/25 bg-accent/50')}
-            >
+            <li key={a.id} className="space-y-2 rounded-xl border p-4">
               <div className="flex items-center gap-2">
                 <Badge variant={TYPE_BADGE[a.type]}>{t(`deposit.alertTypes.${a.type}`)}</Badge>
-                <span className="text-xs text-muted-foreground tabular-nums">{a.date}</span>
-                {a.unread && (
-                  <span className="ml-auto size-1.5 rounded-full bg-destructive">
-                    <span className="sr-only">{t('deposit.unread')}</span>
-                  </span>
-                )}
+                <span className="text-xs text-muted-foreground tabular-nums">{day(a.date)}</span>
               </div>
               <p className="text-sm leading-relaxed">{a.message}</p>
               {a.link && (

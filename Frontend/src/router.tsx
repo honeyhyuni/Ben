@@ -24,6 +24,7 @@ import AdminOrderDetail from '@/pages/admin/orders/detail'
 import IncomingOrders from '@/pages/admin/orders/incoming'
 import AdminSettings from '@/pages/admin/settings'
 import SourcingItems from '@/pages/admin/sourcing/items'
+import AdminSourcingOrders from '@/pages/admin/sourcing/orders'
 import AdminMyInfo from '@/pages/admin/my-info'
 import ComingSoon from '@/pages/coming-soon'
 import Deposit from '@/pages/customer/deposit'
@@ -33,6 +34,7 @@ import CustomerLayout from '@/pages/customer/layout'
 import Members from '@/pages/customer/members'
 import Sourcing from '@/pages/customer/sourcing'
 import SourcingCart from '@/pages/customer/sourcing/cart'
+import SourcingOrders from '@/pages/customer/sourcing/orders'
 import MyInfo from '@/pages/customer/my-info'
 import NewOrder from '@/pages/customer/new-order'
 import Notices from '@/pages/customer/notices'
@@ -71,6 +73,7 @@ export const router = createBrowserRouter([
       { path: 'members', element: <Members /> },
       { path: 'sourcing', element: <Sourcing /> },
       { path: 'sourcing/cart', element: <SourcingCart /> },
+      { path: 'sourcing/orders', element: <SourcingOrders /> },
       { path: 'notices', element: <Notices /> },
       { path: 'orders/:id', element: <OrderDetail /> },
       // 입력 화면은 모바일 하단 탭을 숨기고 자체 버튼 바를 쓴다
@@ -90,7 +93,7 @@ export const router = createBrowserRouter([
       { path: 'sourcing/items', element: <SourcingItems /> },
       { path: 'me', element: <AdminMyInfo /> },
       // 사입 주문·입고검수는 시안을 받으면 만든다
-      { path: 'sourcing/orders', element: <ComingSoon backTo="/admin" /> },
+      { path: 'sourcing/orders', element: <AdminSourcingOrders /> },
       { path: 'sourcing/inbound', element: <ComingSoon backTo="/admin" /> },
       { path: 'deposit', element: <AdminDeposit /> },
       { path: 'deposit/approvals', element: <DepositApprovals /> },

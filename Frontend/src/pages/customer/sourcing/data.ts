@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ParseKeys, TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -164,3 +164,28 @@ export function useCartActions() {
 /** 금액 문자열(소수 둘째 자리)을 정수 1/100 위안으로. 합계를 BE와 똑같이 맞추려고 정수로 계산 */
 export const cents = (v: string) => Math.round(Number(v) * 100)
 export const fromCents = (c: number) => (c / 100).toFixed(2)
+
+// 사입 주문 내역. admin이면 운영자 API (전체 고객사)
+export type PurchaseOrder = { id: string; orderCode: string; accountId: string; total: string; shippingMethod: 'SEA' | 'AIR'; status: string; createdAt: string }
+export type PurchaseOrderItem = {
+  id: string
+  quantity: number
+  amount: string
+  note: string
+  snapshot: { market: string; shopNumber: string; productNumber: string; color: string; size: string; colorHex: string | null; unitPrice: string }
+}
+export const ORDERS_PAGE_SIZE = 20
+
+export const usePurchaseOrders = (page: number, admin = false) =>
+  useQuery({
+    queryKey: ['sourcing', 'orders', admin ? 'admin' : 'customer', page],
+    queryFn: () => must(getJson<Page<PurchaseOrder>>(`/api/${admin ? 'admin/' : ''}purchase/orders?page=${page}&pageSize=${ORDERS_PAGE_SIZE}`)),
+    placeholderData: keepPreviousData,
+  })
+
+export const usePurchaseOrder = (id: string | null, admin = false) =>
+  useQuery({
+    queryKey: ['sourcing', 'order', id],
+    queryFn: () => must(getJson<PurchaseOrder & { items: PurchaseOrderItem[] }>(`/api/${admin ? 'admin/' : ''}purchase/orders/${id}`)),
+    enabled: !!id,
+  })

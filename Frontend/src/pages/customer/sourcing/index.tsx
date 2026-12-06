@@ -122,9 +122,14 @@ export default function Sourcing() {
           <h1 className="text-[22px] font-bold">{t('nav.sourcing')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('sourcing.desc')}</p>
         </div>
-        <Button variant="outline" className="h-10" nativeButton={false} render={<Link to="/sourcing/cart" />}>
-          <ShoppingCart /> {t('sourcing.cart')} <b className="text-primary tabular-nums">{cart.length}</b>
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" className="h-10" nativeButton={false} render={<Link to="/sourcing/orders" />}>
+            {t('sourcing.orders.title')}
+          </Button>
+          <Button variant="outline" className="h-10" nativeButton={false} render={<Link to="/sourcing/cart" />}>
+            <ShoppingCart /> {t('sourcing.cart')} <b className="text-primary tabular-nums">{cart.length}</b>
+          </Button>
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center gap-2">

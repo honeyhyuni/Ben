@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { num } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Factory } from '@/mocks/factories'
+import type { FactoryDetail as Factory } from '../data'
 
 /** 최댓값보다 20% 여유를 두고 step 단위로 올림. 눈금은 4칸 */
 const niceMax = (max: number, step: number) => Math.max(step, Math.ceil((max * 1.2) / step) * step)
@@ -183,6 +183,11 @@ function CategoryDonut({ data }: { data: Factory['categoryShare'] }) {
 }
 
 export function SummaryTab({ factory }: { factory: Factory }) {
+  const { t } = useTranslation()
+  // 지표가 아직 집계되지 않은 공장은 그래프 대신 안내 (빈 도넛은 비율이 0으로 나뉜다)
+  if (factory.yearly.length === 0 && factory.categoryShare.every((c) => c.deals === 0)) {
+    return <p className="rounded-2xl bg-card py-16 text-center text-sm text-muted-foreground ring-1 ring-border">{t('factories.tabEmpty')}</p>
+  }
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <YearlyChart data={factory.yearly} />

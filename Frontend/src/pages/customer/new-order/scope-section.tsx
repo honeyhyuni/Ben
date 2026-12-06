@@ -1,10 +1,11 @@
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Controller, useFormContext } from 'react-hook-form'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { factoryOptions } from '@/mocks/new-order'
+import { useFactoryOptions } from '../factories/data'
 import { Field } from '@/components/form/field'
 import { chipClass, Section } from './form-parts'
 import { PROCESS_TYPES, type NewOrderForm } from './schema'
@@ -14,8 +15,18 @@ export function ScopeSection() {
   const {
     register,
     control,
+    getValues,
+    setValue,
     formState: { errors },
   } = useFormContext<NewOrderForm>()
+  const { data: options } = useFactoryOptions()
+  const factoryOptions = [{ value: 'ben', name: '', description: '', history: undefined }, ...(options ?? [])]
+
+  // 임시저장·리오더로 들어온 공장이 선택지에 없으면 BEN에 맡기기로
+  useEffect(() => {
+    const v = getValues('factory')
+    if (options && v !== 'ben' && !options.some((f) => f.value === v)) setValue('factory', 'ben')
+  }, [options, getValues, setValue])
 
   return (
     <Section step={4} title={t('newOrder.sections.scope.title')} description={t('newOrder.sections.scope.description')}>

@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useMe } from '@/lib/me'
-import { deposit, factories, notices, orders, todos } from '@/mocks/customer-home'
+import { notices, orders, todos } from '@/mocks/customer-home'
 import { BulkUploadDialog } from './bulk-upload-dialog'
 import { DepositCard } from './deposit-card'
 import { FactoryCard } from './factory-card'
@@ -37,14 +37,14 @@ export default function CustomerHome() {
 
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <TodoCard items={todos} />
-        <DepositCard deposit={deposit} />
+        <DepositCard />
       </div>
 
       <OrderTable orders={orders} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <NoticeCard notices={notices.slice(0, 3)} />
-        <FactoryCard factories={factories} />
+        <FactoryCard />
       </div>
 
       <BulkUploadDialog open={bulkOpen} onOpenChange={setBulkOpen} />

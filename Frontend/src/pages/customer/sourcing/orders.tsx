@@ -2,8 +2,9 @@ import { ChevronDown, ChevronLeft } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { Pager } from '@/components/pager'
 import { Badge } from '@/components/ui/badge'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { cny, day } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { marketLabel, ORDERS_PAGE_SIZE, usePurchaseOrder, usePurchaseOrders } from './data'
@@ -47,7 +48,6 @@ export function OrderList({ admin = false, customerName }: { admin?: boolean; cu
   const [open, setOpen] = useState<string | null>(null)
   const { data, isPending, isError } = usePurchaseOrders(page, admin)
   const rows = data?.items ?? []
-  const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / ORDERS_PAGE_SIZE))
   const cols = (['code', 'customer', 'date', 'shipping', 'status', 'total'] as const).filter((c) => admin || c !== 'customer')
 
   return (
@@ -97,13 +97,7 @@ export function OrderList({ admin = false, customerName }: { admin?: boolean; cu
           </tbody>
         </table>
       </div>
-      {lastPage > 1 && (
-        <div className="flex items-center justify-center gap-3 p-3 text-sm">
-          <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('sourcing.orders.prev')}</Button>
-          <span className="tabular-nums">{page} / {lastPage}</span>
-          <Button size="sm" variant="outline" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>{t('sourcing.orders.next')}</Button>
-        </div>
-      )}
+      <Pager page={page} total={data?.total ?? 0} pageSize={ORDERS_PAGE_SIZE} onChange={setPage} className="p-3" />
     </section>
   )
 }

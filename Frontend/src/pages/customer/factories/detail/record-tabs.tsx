@@ -1,10 +1,10 @@
 import { Download, FileText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { day } from '@/lib/format'
+import { download } from '@/lib/download'
 import { cn } from '@/lib/utils'
 import { products } from '@/mocks/products'
 import { fileSize, useFactoryFiles, useFactoryIssues, type FactoryDetail as Factory } from '../data'
@@ -81,8 +81,7 @@ export function FilesTab({ factory }: { factory: Factory }) {
               {fileSize(f.sizeBytes)} · {day(f.createdAt)}
             </div>
           </div>
-          {/* TODO(API): BE 공장 파일 API에 다운로드 주소가 없다 */}
-          <Button variant="outline" size="sm" onClick={() => toast(t('common.comingSoon'))}>
+          <Button variant="outline" size="sm" onClick={() => download(`/api/factories/${factory.id}/files/${f.id}/download`)}>
             <Download /> {t('factories.download')}
           </Button>
         </li>

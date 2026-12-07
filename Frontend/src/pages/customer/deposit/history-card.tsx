@@ -1,3 +1,4 @@
+import { download } from '@/lib/download'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { day, num } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { download, exportUrl, TX_PAGE_SIZE as PAGE_SIZE, useTransactions, type TxFilter } from './data'
+import { exportUrl, TX_PAGE_SIZE as PAGE_SIZE, useTransactions, type TxFilter } from './data'
 
 const PERIODS = ['3m', '6m', '1y', 'all'] as const
 type Period = (typeof PERIODS)[number]

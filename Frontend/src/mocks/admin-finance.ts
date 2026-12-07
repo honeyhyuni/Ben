@@ -1,39 +1,5 @@
 // 관리자 예치금·재무 화면용 임시 데이터 (기획 시안 기준). API 연동 시 교체한다.
 
-/** 예치금 내역. 직원이 등록하면 pending, 최고관리자가 승인하면 approved */
-export type DepositEntry = {
-  no: number
-  customerId: string
-  type: 'in' | 'use'
-  text: string
-  amount: number
-  /** 승인 후 잔액 (pending이면 반영 전 예상값) */
-  balanceAfter: number
-  date: string
-  by: string
-  state: 'pending' | 'approved' | 'rejected'
-  /** 승인자 · 시각 */
-  approvedBy?: string
-  orderRef?: string
-  enteredAt: string
-}
-
-export const depositEntries: DepositEntry[] = [
-  { no: 29820, customerId: 'c4', type: 'in', text: '10월 11일 TT송금 예치금 입금', amount: 50000, balanceAfter: -86067.7, date: '2026.10.11', by: '최재무', state: 'pending', enteredAt: '10.11 16:10' },
-  { no: 29818, customerId: 'c1', type: 'use', text: '10월 11일 1688 조르기 결제', amount: -20000, balanceAfter: 10000, date: '2026.10.11', by: '정효은', state: 'pending', orderRef: 'BEN-2026-0002 핸드메이드 코트 · FOC의류', enteredAt: '10.11 19:42' },
-  { no: 29816, customerId: 'c2', type: 'use', text: '10월 10일 조르기 결제', amount: -646.2, balanceAfter: 52000, date: '2026.10.10', by: '이하늘', state: 'pending', orderRef: 'BEN-2026-0011 울 코트 · FOC의류', enteredAt: '10.10 18:05' },
-  { no: 29814, customerId: 'c2', type: 'use', text: '10월 10일 1688 조르기 결제', amount: -561, balanceAfter: 52646.2, date: '2026.10.10', by: '이하늘', state: 'pending', orderRef: 'BEN-2026-0011 울 코트 · FOC의류', enteredAt: '10.10 17:58' },
-  { no: 29812, customerId: 'c3', type: 'use', text: '10월 10일 1688 조르기 결제', amount: -691.4, balanceAfter: 18500, date: '2026.10.10', by: '박서준', state: 'approved', approvedBy: '김대표 · 10.10 21:05', enteredAt: '10.10 15:00' },
-  { no: 29810, customerId: 'c3', type: 'use', text: '10월 10일 1688 조르기 결제', amount: -2069, balanceAfter: 19191.4, date: '2026.10.10', by: '박서준', state: 'approved', approvedBy: '김대표 · 10.10 21:05', enteredAt: '10.10 14:40' },
-  { no: 29808, customerId: 'c4', type: 'in', text: '10월 9일 TT송금 예치금 입금', amount: 58865, balanceAfter: -136067.7, date: '2026.10.09', by: '최재무', state: 'approved', approvedBy: '김대표 · 10.09 18:40', enteredAt: '10.09 11:00' },
-  { no: 29806, customerId: 'c1', type: 'in', text: '10월 9일 TT송금 예치금 입금', amount: 20000, balanceAfter: 30000, date: '2026.10.09', by: '최재무', state: 'approved', approvedBy: '김대표 · 10.09 18:40', enteredAt: '10.09 10:50' },
-  { no: 29804, customerId: 'c5', type: 'in', text: '10월 9일 TT송금 예치금 입금', amount: 26359.8, balanceAfter: 26359.8, date: '2026.10.09', by: '최재무', state: 'approved', approvedBy: '김대표 · 10.09 18:40', enteredAt: '10.09 10:40' },
-  { no: 29802, customerId: 'c6', type: 'use', text: '10월 9일 QR코드 결제', amount: -2105, balanceAfter: 12000, date: '2026.10.09', by: '박서준', state: 'approved', approvedBy: '김대표 · 10.09 18:40', enteredAt: '10.09 09:20' },
-  { no: 29800, customerId: 'c2', type: 'use', text: '10월 8일 샘플비 결제', amount: -1200, balanceAfter: 53207.2, date: '2026.10.08', by: '이하늘', state: 'rejected', enteredAt: '10.08 13:10' },
-]
-
-export const depositSummary = { total: -190323.18, monthIn: 105224.8, monthInCount: 12, monthUse: -86412.6, monthUseCount: 64 }
-
 /** 자본금정산: 자본금 항목(위안) - 보유 인민폐(위안) = 차이 (0에 가까울수록 정상) */
 export const capitalCurrent = {
   month: '2026-10',

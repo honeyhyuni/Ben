@@ -2,6 +2,8 @@ import adminPages from './admin-ko'
 // 한국어 (기준 언어). en.ts, zh.ts는 이 파일과 같은 키 구조를 가져야 한다 (타입으로 검사됨)
 const ko = {
   common: {
+    prev: '이전',
+    next: '다음',
     save: '저장',
     cancel: '취소',
     done: '완료',
@@ -14,6 +16,8 @@ const ko = {
     history: '내역',
     tbd: '미정',
     comingSoon: '준비 중인 화면입니다.',
+    downloadFailed: '파일을 받지 못했어요. 잠시 후 다시 시도해 주세요.',
+    fileUnavailable: '실제 파일이 아직 등록되지 않았어요. 관리자에게 문의해 주세요.',
     notFound: '페이지를 찾을 수 없어요.',
     toHome: '홈으로',
     customerName: '{{name}} 고객님',
@@ -85,7 +89,7 @@ const ko = {
       colDue: '납기',
       colStatus: '상태',
     },
-    notice: { title: '공지사항', important: '중요', normal: '일반' },
+    notice: { title: '공지사항', important: '중요', normal: '일반', loading: '불러오는 중이에요.', empty: '등록된 공지가 없어요.', loadError: '공지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', notFound: '공지를 찾을 수 없어요.' },
     factory: {
       title: '거래 공장',
       grades: { excellent: '우수', good: '양호' },
@@ -362,8 +366,6 @@ const ko = {
       empty: '아직 주문이 없어요.',
       loading: '불러오는 중이에요.',
       loadError: '주문 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
-      prev: '이전',
-      next: '다음',
     },
   },
   members: {
@@ -590,6 +592,20 @@ const ko = {
     hidePassword: '비밀번호 숨기기',
     remember: '로그인 상태 유지',
     findAccount: '아이디 · 비밀번호 찾기',
+    recovery: {
+      desc: '가입할 때 쓴 휴대폰 번호로 인증하면 내 계정을 찾을 수 있어요.',
+      none: '이 번호로 가입된 계정이 없어요.',
+      memberType: { MAIN: '고객메인계정', SUB: '고객서브계정' },
+      ssoOnly: '간편 로그인 전용',
+      reset: '비밀번호 재설정',
+      resetFor: '{{id}} 계정의 비밀번호를 바꿔요. 보안을 위해 휴대폰 인증을 한 번 더 해 주세요.',
+      newPassword: '새 비밀번호',
+      confirm: '새 비밀번호 확인',
+      resetSubmit: '비밀번호 바꾸기',
+      resetDone: '비밀번호를 바꿨어요. 다른 기기의 로그인은 모두 해제됐어요.',
+      back: '이전',
+      toLogin: '로그인으로',
+    },
     noAccount: '아직 계정이 없으신가요?',
     signup: '회원가입',
     hero: {
@@ -634,6 +650,7 @@ const ko = {
       OAUTH_EMAIL_REQUIRED: '간편 로그인에서 이메일 제공에 동의해 주세요.',
       ONBOARDING_AUTH_REQUIRED: '간편 로그인을 다시 진행해 주세요.',
       ONBOARDING_SESSION_EXPIRED: '가입 시간이 지났어요. 간편 로그인을 다시 진행해 주세요.',
+      RECOVERY_NOT_AVAILABLE: '이 계정은 비밀번호를 재설정할 수 없어요. 간편 로그인을 이용하거나 BEN 담당자에게 문의해 주세요.',
       default: '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.',
     },
   },
@@ -710,6 +727,22 @@ const ko = {
     companyName: '회사명을 2자 이상 입력해 주세요',
     accountCode: '영문, 숫자, - 로 3~30자 입력해 주세요',
     invitationCode: '영문 대문자·숫자 12자리를 입력해 주세요',
+  },
+  topBar: {
+    search: '검색',
+    searchPlaceholder: '공지, 공장 이름으로 검색',
+    notifications: '알림',
+    empty: '새 알림이 없어요.',
+    sources: { NOTICE: '공지', DEPOSIT: '예치금' },
+    profile: '내 정보',
+  },
+  searchPage: {
+    title: '"{{q}}" 검색 결과',
+    groups: { notices: '공지', factories: '거래 공장' },
+    empty: '검색 결과가 없어요.',
+    error: '검색하지 못했어요. 잠시 후 다시 시도해 주세요.',
+    loading: '찾는 중이에요.',
+    unavailable: '오더·제작 제품·사입 상품은 아직 검색되지 않아요.',
   },
 }
 

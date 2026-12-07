@@ -28,6 +28,13 @@ const SIZE_PRESETS = ['F', 'S', 'M', 'L', 'XL']
 const PAGE_SIZE = 5
 const MAX_PHOTOS = 3
 
+/** 쪽 번호: 처음·끝·현재 주변만, 건너뛴 곳은 … (시안: ‹ 1 2 3 … 26 ›) */
+function pageList(page: number, total: number) {
+  const span = page === 1 || page === total ? 2 : 1
+  const nums = Array.from({ length: total }, (_, i) => i + 1).filter((n) => n === 1 || n === total || Math.abs(n - page) <= span)
+  return nums.flatMap((n, i) => (i > 0 && n - nums[i - 1] > 1 ? (['…', n] as const) : [n]))
+}
+
 type Photo = { id: string; url: string }
 type Form = {
   id?: string
@@ -364,12 +371,18 @@ export default function SourcingItems() {
             })}
           </ul>
           {pages > 1 && (
-            <div className="mt-3 flex justify-center gap-1 text-sm">
-              {Array.from({ length: pages }, (_, n) => (
-                <button key={n} type="button" onClick={() => setPage(n + 1)} className={cn('size-8 rounded-md', page === n + 1 ? 'bg-primary-soft font-bold text-primary' : 'text-muted-foreground hover:bg-muted')}>
-                  {n + 1}
-                </button>
-              ))}
+            <div className="mt-3 flex items-center justify-center gap-1 text-sm">
+              <button type="button" aria-label={t('common.prev')} disabled={page <= 1} onClick={() => setPage(page - 1)} className="size-8 rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40">‹</button>
+              {pageList(page, pages).map((n, i) =>
+                n === '…' ? (
+                  <span key={`gap-${i}`} className="w-6 text-center text-muted-foreground">…</span>
+                ) : (
+                  <button key={n} type="button" aria-current={page === n ? 'page' : undefined} onClick={() => setPage(n)} className={cn('size-8 rounded-md', page === n ? 'bg-primary-soft font-bold text-primary' : 'text-muted-foreground hover:bg-muted')}>
+                    {n}
+                  </button>
+                ),
+              )}
+              <button type="button" aria-label={t('common.next')} disabled={page >= pages} onClick={() => setPage(page + 1)} className="size-8 rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40">›</button>
             </div>
           )}
         </section>

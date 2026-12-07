@@ -210,43 +210,6 @@ export const incomingOrders: IncomingOrder[] = [
 /** 처리 완료 건수 (목록은 주문종합에서 본다) */
 export const incomingDoneCount = 28
 
-/** 관리자 전용 공장 정보 (고객 화면에 안 보이는 값) */
-export const factoryAdmin: Record<string, { code: string; registeredAt: string; capacity: string; moq: string; sampleDays: string; payment: string; contact: { name: string; wechat: string; phone: string }; manager: string; memo: string }> = {
-  f1: { code: 'F-0003', registeredAt: '2024.04.02', capacity: '20,000 pcs', moq: '500 pcs', sampleDays: '5~7일', payment: '계약금 30% · 잔금 출고 전', contact: { name: '李经理 (리 매니저)', wechat: 'sejin_li', phone: '+86 135 0000 0000' }, manager: '이하늘', memo: '' },
-  f2: { code: 'F-0012', registeredAt: '2025.08.12', capacity: '30,000 pcs', moq: '300 pcs / 컬러', sampleDays: '7~10일', payment: '계약금 30% · 잔금 출고 전', contact: { name: '陈经理 (천 매니저)', wechat: 'foc_chen88', phone: '+86 138 0000 0000' }, manager: '정효은', memo: '코트 품질은 좋지만 원단 입고가 자주 늦어요. 납기 여유 있게 잡기.' },
-  f3: { code: 'F-0015', registeredAt: '2025.06.01', capacity: '15,000 pcs', moq: '300 pcs', sampleDays: '7일', payment: '계약금 30% · 잔금 출고 전', contact: { name: '张经理 (장 매니저)', wechat: 'xt_zhang', phone: '+86 139 0000 0000' }, manager: '박서준', memo: '' },
-  f4: { code: 'F-0018', registeredAt: '2025.07.20', capacity: '25,000 pcs', moq: '500 pcs', sampleDays: '5일', payment: '계약금 30% · 잔금 출고 전', contact: { name: '王经理 (왕 매니저)', wechat: 'panyu_wang', phone: '+86 137 0000 0000' }, manager: '정효은', memo: '' },
-}
-
-export type AdminNotice = {
-  id: string
-  pinned: boolean
-  title: string
-  target: string
-  period: string
-  state: 'ended' | 'live' | 'scheduled'
-  views: number | null
-}
-
-export const adminNotices: AdminNotice[] = [
-  { id: 'an1', pinned: true, title: '추석 연휴 중국 공장 휴무 안내 (10.01~10.08)', target: '전체 고객', period: '09.25 ~ 10.10', state: 'ended', views: 412 },
-  { id: 'an2', pinned: true, title: '2026 하반기 TT 송금 계좌 변경 안내', target: '전체 고객', period: '10.11 ~ 11.30', state: 'live', views: 186 },
-  { id: 'an3', pinned: false, title: '11월 광군제 기간 물류 지연 가능성 안내', target: '전체 고객', period: '11.01 ~ 11.15', state: 'scheduled', views: null },
-  { id: 'an4', pinned: false, title: '태람컴퍼니 전용: 겨울 코트 원단 단가 인상 안내', target: '태람컴퍼니', period: '10.08 ~ 10.31', state: 'live', views: 9 },
-  { id: 'an5', pinned: false, title: '시스템 점검 안내 (10.20 02:00~04:00)', target: '전체 고객', period: '10.15 ~ 10.20', state: 'scheduled', views: null },
-]
-
-export type ActivityMenu = 'customers' | 'deposit' | 'orders' | 'supply' | 'settings' | 'finance'
-export const activities: { at: string; who: string; menu: ActivityMenu; text: string }[] = [
-  { at: '오늘 15:40', who: '김대표', menu: 'customers', text: '태람컴퍼니 수수료율 5% → 4.5% 변경' },
-  { at: '오늘 15:12', who: '정효은', menu: 'deposit', text: '태람컴퍼니 +20,000 위안 입금 반영' },
-  { at: '오늘 14:58', who: '정효은', menu: 'orders', text: 'BEN-2026-0002 단계 양산 → 검품 변경' },
-  { at: '오늘 11:03', who: '박서준', menu: 'supply', text: '화메이 니트 공장 등록' },
-  { at: '오늘 10:21', who: '최재무', menu: 'deposit', text: '승준컴퍼니 2026.09.26 계약금 차감 정정 (-12,000 → -10,000)' },
-  { at: '10.10 18:02', who: '이하늘', menu: 'orders', text: 'BEN-2026-0011 고객 공개 자료 교체 (인보이스 v2)' },
-  { at: '10.10 09:15', who: '김대표', menu: 'settings', text: '한인턴 계정 사용 중지' },
-]
-
 /** 관리자 홈 지표 (시안 값) */
 export const homeStats = {
   lastIncoming: { at: '14:12', customer: '이태람 고객' },
@@ -312,11 +275,4 @@ export const orderExtras = {
     { text: '계약금 180,000 위안 예치금 차감', meta: '시스템 · 07.25 09:00' },
     { text: '샘플 이미지 6장 업로드', meta: '정효은 · 07.20 11:30' },
   ],
-}
-
-/** 공장별 진행 중 오더와 고객사 이름 (배송 단계 전까지) */
-export const factoryActive = (factoryId: string) => {
-  const orders = adminOrders.filter((o) => o.factoryId === factoryId && o.step < ADMIN_STEPS.length - 1)
-  const names = [...new Set(orders.map((o) => customers.find((c) => c.id === o.customerId)?.name ?? ''))]
-  return { orders, names }
 }

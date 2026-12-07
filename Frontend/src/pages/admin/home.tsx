@@ -7,7 +7,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { cn } from '@/lib/utils'
-import { ADMIN_STEPS, INTERNAL_STEPS, adminCounts, adminNotices, homeStats } from '@/mocks/admin'
+import { day } from '@/lib/format'
+import { ADMIN_STEPS, INTERNAL_STEPS, adminCounts, homeStats } from '@/mocks/admin'
+import { noticeState, useNotices } from './settings/data'
 import { panel } from './styles'
 import { Panel } from './ui'
 import { useAdminUser } from './me'
@@ -82,6 +84,7 @@ function StepProgress() {
 
 function NoticeCard() {
   const { t } = useTranslation()
+  const { data } = useNotices(1)
   return (
     <Panel
       title={t('adminPages.home.notices')}
@@ -97,11 +100,14 @@ function NoticeCard() {
       }
     >
       <ul className="divide-y divide-divider">
-        {adminNotices.slice(0, 3).map((n) => (
-          <li key={n.id} className="flex items-center gap-2.5 py-3 first:pt-0">
-            <Badge variant={n.pinned ? 'danger' : 'info'}>{n.pinned ? t('home.notice.important') : t('home.notice.normal')}</Badge>
-            <span className="min-w-0 flex-1 truncate text-sm">{n.title}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">{n.period.split(' ~ ')[0]}</span>
+        {/* 관리자 목록엔 초안·예약·종료·보관도 섞여 있어 고객에게 보이는 공지만 */}
+        {(data?.items ?? []).filter((n) => noticeState(n) === 'live').slice(0, 3).map((n) => (
+          <li key={n.id}>
+            <Link to={`/admin/settings/notices?id=${n.id}`} className="flex items-center gap-2.5 py-3 hover:underline">
+              <Badge variant={n.pinned ? 'danger' : 'info'}>{n.pinned ? t('home.notice.important') : t('home.notice.normal')}</Badge>
+              <span className="min-w-0 flex-1 truncate text-sm">{n.title}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{day(n.startsAt)}</span>
+            </Link>
           </li>
         ))}
       </ul>

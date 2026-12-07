@@ -1,8 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ParseKeys } from 'i18next'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { getJson, postJson, type ApiResult } from '@/lib/api'
+import { getJson, must, postJson } from '@/lib/api'
+import { useErrorToast } from '@/lib/hooks'
 import { useMe } from '@/lib/me'
 import { useMyInfo } from '../my-info/data'
 
@@ -21,17 +19,8 @@ export type Member = {
   createdAt: string
 }
 
-// ponytail: 고객 쪽에 멤버 한도를 주는 API가 없어 BE 기본값(accounts.member_limit = 20)을 쓴다. 한도가 고객사마다 달라지면 /api/my-info에 받아 온다
-export const memberLimit = 20
-
 const REQUESTS_KEY = ['members', 'requests']
 const MEMBERS_KEY = ['members', 'list']
-
-async function must<T>(call: Promise<ApiResult<T>>) {
-  const res = await call
-  if (!res.ok) throw Object.assign(new Error(res.code), { status: res.status })
-  return res.data
-}
 
 /** 합류 요청 (대기 중만). 사이드바 숫자도 이걸 본다. 대표가 아니면 부르지 않는다 (403) */
 export const useMembershipRequests = () => {
@@ -69,13 +58,11 @@ export const useMembers = () => {
 /** 수락·거절. 성공하면 요청과 직원 목록을 다시 읽는다. 실패하면 문구를 띄우고 false */
 export function useDecideRequest() {
   const qc = useQueryClient()
-  const { t, i18n } = useTranslation()
+  const toastError = useErrorToast('members.errors')
   return async (r: MembershipRequest, approve: boolean) => {
     const res = await postJson(`/api/account/membership-requests/${r.id}/${approve ? 'approve' : 'reject'}`, {})
     await qc.invalidateQueries({ queryKey: ['members'] })
-    if (res.ok) return true
-    const key = `members.errors.${res.code}`
-    toast.error(t(i18n.exists(key) ? (key as ParseKeys) : 'members.errors.default'))
-    return false
+    if (!res.ok) toastError(res.code)
+    return res.ok
   }
 }

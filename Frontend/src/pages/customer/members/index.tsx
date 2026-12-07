@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { day } from '@/lib/format'
-import { memberLimit, useDecideRequest, useMembers, useMembershipRequests, type Member, type MembershipRequest } from './data'
+import { useMyInfo } from '../my-info/data'
+import { useDecideRequest, useMembers, useMembershipRequests, type Member, type MembershipRequest } from './data'
 import { InviteCodeCard } from './invite-code-card'
 
 function Initial({ name, muted }: { name: string; muted?: boolean }) {
@@ -106,6 +107,7 @@ function loginMethod(m: Member, t: TFunction) {
 function MembersCard() {
   const { t } = useTranslation()
   const { data: members = [] } = useMembers()
+  const memberLimit = useMyInfo().data?.account.memberLimit ?? '-'
   const active = members.filter((m) => m.status !== 'DISABLED').length
 
   return (

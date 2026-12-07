@@ -4,7 +4,7 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; 
 // Access Token은 15분이면 끝난다. 401이면 Refresh Token(쿠키)으로 한 번 갱신하고 다시 보낸다.
 // BE는 갱신할 때마다 Refresh Token을 바꾸므로 동시에 여러 요청이 401이어도 갱신은 한 번만 한다
 let refreshing: Promise<boolean> | null = null
-function refreshOnce() {
+export function refreshOnce() {
   refreshing ??= fetch('/api/auth/refresh', { method: 'POST' })
     .then((res) => res.ok)
     .catch(() => false)
@@ -39,3 +39,14 @@ export const postJson = <T = unknown>(url: string, body: unknown) => request<T>(
 export const patchJson = <T = unknown>(url: string, body: unknown) => request<T>('PATCH', url, body)
 export const putJson = <T = unknown>(url: string, body?: unknown) => request<T>('PUT', url, body)
 export const deleteJson = (url: string) => request<null>('DELETE', url)
+
+/** 조회용: 실패면 BE 에러 코드를 message로 던진다 (status는 재시도 판단용) */
+export async function must<T>(call: Promise<ApiResult<T>>) {
+  const res = await call
+  if (!res.ok) throw Object.assign(new Error(res.code), { status: res.status })
+  return res.data
+}
+
+/** 빈 값(undefined, '')은 빼고 쿼리스트링으로 */
+export const qs = (o: Record<string, string | number | undefined>) =>
+  new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))

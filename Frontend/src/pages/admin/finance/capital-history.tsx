@@ -10,7 +10,7 @@ import { cny } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { capitalHistory } from '@/mocks/admin-finance'
 import { td, th } from '../styles'
-import { DarkBadge, PageHead, Panel, SuperOnly } from '../ui'
+import { DarkBadge, PageHead, Panel } from '../ui'
 
 const LIMIT = 5000
 
@@ -25,7 +25,7 @@ export default function CapitalHistory() {
   const next = Number(capitalHistory[0].month.split('-')[1]) + 1
 
   return (
-    <SuperOnly>
+    <>
       <PageHead
         back={{ to: '/admin/finance/capital', label: t(`${p}.title`) }}
         title={t(`${p}.history.title`)}
@@ -92,6 +92,6 @@ export default function CapitalHistory() {
           </div>
         </Panel>
       </div>
-    </SuperOnly>
+    </>
   )
 }

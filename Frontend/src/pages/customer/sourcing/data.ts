@@ -1,8 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ParseKeys, TFunction } from 'i18next'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { deleteJson, getJson, putJson, type ApiResult } from '@/lib/api'
+import type { TFunction } from 'i18next'
+import { deleteJson, getJson, must, putJson, type ApiResult } from '@/lib/api'
+import { useErrorToast } from '@/lib/hooks'
 
 // 사입 API (BE docs/purchase-api.md). 금액은 CNY 소수 둘째 자리 문자열로 오간다
 
@@ -81,12 +80,6 @@ function toItem(p: ApiProduct): SourcingItem {
 
 export const variantOf = (item: SourcingItem, color: string, size: string) => item.variants.find((v) => v.color === color && v.size === size)
 
-async function must<T>(call: Promise<ApiResult<T>>) {
-  const res = await call
-  if (!res.ok) throw Object.assign(new Error(res.code), { status: res.status })
-  return res.data
-}
-
 export const ITEMS_KEY = ['sourcing', 'items']
 export const CART_KEY = ['sourcing', 'cart']
 
@@ -130,11 +123,8 @@ export const useCart = () =>
 
 /** BE 에러 코드를 화면 문구로 */
 export function useSourcingError() {
-  const { t, i18n } = useTranslation()
-  return (error: unknown) => {
-    const key = `sourcing.errors.${(error as Error).message}`
-    toast.error(t(i18n.exists(key) ? (key as ParseKeys) : 'sourcing.errors.default'))
-  }
+  const toastError = useErrorToast('sourcing.errors')
+  return (error: unknown) => toastError((error as Error).message)
 }
 
 /** 장바구니 쓰기. 끝나면 장바구니를 다시 읽는다. 실패하면 문구를 띄우고 false */

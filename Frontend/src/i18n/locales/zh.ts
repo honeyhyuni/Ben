@@ -4,6 +4,8 @@ import type { Messages } from './ko'
 
 const zh: Messages = {
   common: {
+    prev: '上一页',
+    next: '下一页',
     save: '保存',
     cancel: '取消',
     done: '完成',
@@ -16,6 +18,8 @@ const zh: Messages = {
     history: '明细',
     tbd: '待定',
     comingSoon: '页面准备中。',
+    downloadFailed: '文件下载失败，请稍后再试。',
+    fileUnavailable: '文件尚未上传，请联系管理员。',
     notFound: '找不到页面。',
     toHome: '返回首页',
     customerName: '{{name}}',
@@ -87,7 +91,7 @@ const zh: Messages = {
       colDue: '交期',
       colStatus: '状态',
     },
-    notice: { title: '公告', important: '重要', normal: '一般' },
+    notice: { title: '公告', important: '重要', normal: '一般', loading: '加载中…', empty: '暂无公告。', loadError: '公告加载失败，请稍后再试。', notFound: '找不到该公告。' },
     factory: {
       title: '合作工厂',
       grades: { excellent: '优秀', good: '良好' },
@@ -364,8 +368,6 @@ const zh: Messages = {
       empty: '暂无订单。',
       loading: '加载中…',
       loadError: '无法加载订单记录，请稍后重试。',
-      prev: '上一页',
-      next: '下一页',
     },
   },
   members: {
@@ -592,6 +594,20 @@ const zh: Messages = {
     hidePassword: '隐藏密码',
     remember: '保持登录',
     findAccount: '找回账号 · 密码',
+    recovery: {
+      desc: '验证注册时使用的手机号即可找回账号。',
+      none: '该号码没有注册的账号。',
+      memberType: { MAIN: '主账号', SUB: '子账号' },
+      ssoOnly: '仅限快捷登录',
+      reset: '重置密码',
+      resetFor: '重置 {{id}} 的密码。为了安全，请再验证一次手机。',
+      newPassword: '新密码',
+      confirm: '确认新密码',
+      resetSubmit: '修改密码',
+      resetDone: '密码已修改，其他设备的登录已全部退出。',
+      back: '返回',
+      toLogin: '去登录',
+    },
     noAccount: '还没有账号？',
     signup: '注册',
     hero: {
@@ -636,6 +652,7 @@ const zh: Messages = {
       OAUTH_EMAIL_REQUIRED: '请在快捷登录中同意提供邮箱。',
       ONBOARDING_AUTH_REQUIRED: '请重新进行快捷登录。',
       ONBOARDING_SESSION_EXPIRED: '注册已超时，请重新进行快捷登录。',
+      RECOVERY_NOT_AVAILABLE: '该账号无法重置密码。请使用快捷登录或联系 BEN。',
       default: '登录失败，请稍后重试。',
     },
   },
@@ -712,6 +729,22 @@ const zh: Messages = {
     companyName: '请输入 2 个字以上',
     accountCode: '请输入 3~30 位字母、数字或 -',
     invitationCode: '请输入 12 位大写字母或数字',
+  },
+  topBar: {
+    search: '搜索',
+    searchPlaceholder: '搜索公告、工厂名称',
+    notifications: '通知',
+    empty: '暂无新通知。',
+    sources: { NOTICE: '公告', DEPOSIT: '预存款' },
+    profile: '我的信息',
+  },
+  searchPage: {
+    title: '"{{q}}" 的搜索结果',
+    groups: { notices: '公告', factories: '合作工厂' },
+    empty: '没有搜索结果。',
+    error: '搜索失败，请稍后再试。',
+    loading: '搜索中…',
+    unavailable: '订单、定制产品和采购商品暂不支持搜索。',
   },
 }
 

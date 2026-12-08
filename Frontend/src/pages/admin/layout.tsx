@@ -1,13 +1,12 @@
-import { Bell, Menu, Search, Settings } from 'lucide-react'
+import { Menu, Search, Settings } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, Outlet } from 'react-router'
-import { toast } from 'sonner'
+import { Link, Navigate, Outlet, useNavigate } from 'react-router'
 import { Logo } from '@/components/layout/sidebar'
 import { SettingsDialog } from '@/components/layout/settings-dialog'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { adminCounts } from '@/mocks/admin'
 import { AdminNav } from './nav'
+import { NotificationBell } from './notifications'
 import { useMe } from '@/lib/me'
 
 function Brand() {
@@ -26,15 +25,16 @@ export default function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { data: me, error } = useMe()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const alerts = adminCounts.newOrders
   // ponytail: 날짜는 화면을 연 시점 기준. 자정을 넘겨 켜두면 새로고침 전까지 어제 날짜
   const [now] = useState(() => new Date())
   const today = new Intl.DateTimeFormat(i18n.language, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(now)
 
-  // TODO(API): 통합 검색, 알림 목록
-  const search = (e: FormEvent) => {
+  // 통합 검색은 결과 화면(/admin/search?q=)으로
+  const navigate = useNavigate()
+  const search = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    toast(t('common.comingSoon'))
+    const q = String(new FormData(e.currentTarget).get('q') ?? '').trim()
+    if (q) navigate(`/admin/search?${new URLSearchParams({ q })}`)
   }
 
   const userCard = (
@@ -84,6 +84,8 @@ export default function AdminLayout() {
             <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"
+              name="q"
+              maxLength={100}
               aria-label={t('admin.search')}
               placeholder={t('admin.search')}
               className="h-10 w-full rounded-xl border bg-muted/40 pr-4 pl-10 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
@@ -91,19 +93,7 @@ export default function AdminLayout() {
           </form>
 
           <div className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => toast(t('common.comingSoon'))}
-              aria-label={t('admin.notifications')}
-              className="relative rounded-full p-2 text-muted-foreground hover:bg-muted"
-            >
-              <Bell className="size-5" />
-              {alerts > 0 && (
-                <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white tabular-nums">
-                  {alerts}
-                </span>
-              )}
-            </button>
+            <NotificationBell />
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}

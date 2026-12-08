@@ -8,7 +8,7 @@ import { cny, signed } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { capitalCurrent, capitalHistory } from '@/mocks/admin-finance'
 import { panel } from '../styles'
-import { DarkBadge, PageHead, Panel, SuperOnly } from '../ui'
+import { DarkBadge, PageHead, Panel } from '../ui'
 
 const p = 'adminPages.capital'
 const toNum = (v: string) => Number(v.replaceAll(',', '').replace('¥', '')) || 0
@@ -68,7 +68,7 @@ export default function CapitalSettlement() {
   const [, m] = c.month.split('-')
 
   return (
-    <SuperOnly>
+    <>
       <PageHead
         title={t(`${p}.title`)}
         badge={<DarkBadge>{t('adminPages.superBadge')}</DarkBadge>}
@@ -182,6 +182,6 @@ export default function CapitalSettlement() {
           </Button>
         </section>
       )}
-    </SuperOnly>
+    </>
   )
 }

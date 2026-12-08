@@ -1,3 +1,4 @@
+import { download } from '@/lib/download'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate } from 'react-router'
@@ -7,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { InfoRow } from '../my-info/info-parts'
 import { AlertsCard } from './alerts-card'
 import { BalanceCard } from './balance-card'
-import { download, invoiceUrl, useDepositAlerts, useDepositOverview, type RemittanceAccount } from './data'
+import { invoiceUrl, useDepositAlerts, useDepositOverview, type RemittanceAccount } from './data'
 import { HistoryCard } from './history-card'
 
 function TtGuideDialog({ account, open, onOpenChange }: { account: RemittanceAccount | null; open: boolean; onOpenChange: (open: boolean) => void }) {

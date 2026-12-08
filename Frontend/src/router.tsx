@@ -12,7 +12,7 @@ import AdminDeposit from '@/pages/admin/deposit'
 import DepositApprovals from '@/pages/admin/deposit/approvals'
 import AdminFactories from '@/pages/admin/factories'
 import AdminFactoryDetail from '@/pages/admin/factories/detail'
-import NewFactory from '@/pages/admin/factories/new'
+import FactoryForm, { EditFactory } from '@/pages/admin/factories/new'
 import CapitalSettlement from '@/pages/admin/finance/capital'
 import CapitalHistory from '@/pages/admin/finance/capital-history'
 import MonthlySales from '@/pages/admin/finance/sales'
@@ -22,9 +22,11 @@ import AdminLayout from '@/pages/admin/layout'
 import AdminOrders from '@/pages/admin/orders'
 import AdminOrderDetail from '@/pages/admin/orders/detail'
 import IncomingOrders from '@/pages/admin/orders/incoming'
+import AdminSearch from '@/pages/admin/search'
 import AdminSettings from '@/pages/admin/settings'
 import SourcingItems from '@/pages/admin/sourcing/items'
 import AdminSourcingOrders from '@/pages/admin/sourcing/orders'
+import { SuperOnly } from '@/pages/admin/ui'
 import AdminMyInfo from '@/pages/admin/my-info'
 import ComingSoon from '@/pages/coming-soon'
 import Deposit from '@/pages/customer/deposit'
@@ -41,6 +43,7 @@ import Notices from '@/pages/customer/notices'
 import OrderDetail from '@/pages/customer/orders'
 import ProductDetail from '@/pages/customer/products/detail'
 import Products from '@/pages/customer/products'
+import CustomerSearch from '@/pages/customer/search'
 import Tasks from '@/pages/customer/tasks'
 
 export const router = createBrowserRouter([
@@ -57,27 +60,30 @@ export const router = createBrowserRouter([
     path: '/',
     element: <CustomerLayout />,
     children: [
-      { index: true, element: <CustomerHome /> },
-      { path: 'tasks', element: <Tasks /> },
-      { path: 'products', element: <Products /> },
-      { path: 'products/:id', element: <ProductDetail /> },
-      { path: 'factories', element: <Factories /> },
+      // handle.title: 상단 바 제목 (i18n 키)
+      { index: true, element: <CustomerHome />, handle: { title: 'nav.home' } },
+      { path: 'tasks', element: <Tasks />, handle: { title: 'nav.tasks' } },
+      { path: 'products', element: <Products />, handle: { title: 'nav.products' } },
+      { path: 'products/:id', element: <ProductDetail />, handle: { title: 'nav.products' } },
+      { path: 'factories', element: <Factories />, handle: { title: 'nav.factories' } },
       // 차트(recharts)가 무거워서 공장 상세는 열 때 따로 불러온다
       {
         path: 'factories/:id',
         lazy: () => import('@/pages/customer/factories/detail').then((m) => ({ Component: m.default })),
         HydrateFallback: () => null, // 첫 진입 시 불러오는 동안 본문은 비워 둔다
+        handle: { title: 'nav.factories' },
       },
-      { path: 'deposit', element: <Deposit /> },
-      { path: 'me', element: <MyInfo /> },
-      { path: 'members', element: <Members /> },
-      { path: 'sourcing', element: <Sourcing /> },
-      { path: 'sourcing/cart', element: <SourcingCart /> },
-      { path: 'sourcing/orders', element: <SourcingOrders /> },
-      { path: 'notices', element: <Notices /> },
-      { path: 'orders/:id', element: <OrderDetail /> },
+      { path: 'deposit', element: <Deposit />, handle: { title: 'nav.deposit' } },
+      { path: 'me', element: <MyInfo />, handle: { title: 'nav.myInfo' } },
+      { path: 'members', element: <Members />, handle: { title: 'nav.members' } },
+      { path: 'sourcing', element: <Sourcing />, handle: { title: 'nav.sourcing' } },
+      { path: 'sourcing/cart', element: <SourcingCart />, handle: { title: 'sourcing.cart' } },
+      { path: 'sourcing/orders', element: <SourcingOrders />, handle: { title: 'sourcing.orders.title' } },
+      { path: 'notices', element: <Notices />, handle: { title: 'home.notice.title' } },
+      { path: 'search', element: <CustomerSearch />, handle: { title: 'topBar.search' } },
+      { path: 'orders/:id', element: <OrderDetail />, handle: { title: 'orderDetail.title' } },
       // 입력 화면은 모바일 하단 탭을 숨기고 자체 버튼 바를 쓴다
-      { path: 'orders/new', element: <NewOrder />, handle: { hideTabBar: true } },
+      { path: 'orders/new', element: <NewOrder />, handle: { title: 'newOrder.title', hideTabBar: true } },
       { path: '*', element: <ComingSoon notFound /> },
     ],
   },
@@ -92,20 +98,23 @@ export const router = createBrowserRouter([
       { path: 'orders/:id', element: <AdminOrderDetail /> },
       { path: 'sourcing/items', element: <SourcingItems /> },
       { path: 'me', element: <AdminMyInfo /> },
+      { path: 'search', element: <AdminSearch /> },
       // 사입 주문·입고검수는 시안을 받으면 만든다
       { path: 'sourcing/orders', element: <AdminSourcingOrders /> },
       { path: 'sourcing/inbound', element: <ComingSoon backTo="/admin" /> },
       { path: 'deposit', element: <AdminDeposit /> },
-      { path: 'deposit/approvals', element: <DepositApprovals /> },
+      { path: 'deposit/approvals', element: <SuperOnly><DepositApprovals /></SuperOnly> },
       { path: 'factories', element: <AdminFactories /> },
-      { path: 'factories/new', element: <NewFactory /> },
+      { path: 'factories/new', element: <FactoryForm /> },
       { path: 'factories/:id', element: <AdminFactoryDetail /> },
+      { path: 'factories/:id/edit', element: <EditFactory /> },
       { path: 'customers', element: <AdminCustomers /> },
       { path: 'customers/:id', element: <AdminCustomerDetail /> },
-      { path: 'finance/capital', element: <CapitalSettlement /> },
-      { path: 'finance/capital/history', element: <CapitalHistory /> },
-      { path: 'finance/sales', element: <MonthlySales /> },
-      { path: 'finance/sales/input', element: <SalesInput /> },
+      // 수퍼관리자 전용 화면은 여기서 감싼다
+      { path: 'finance/capital', element: <SuperOnly><CapitalSettlement /></SuperOnly> },
+      { path: 'finance/capital/history', element: <SuperOnly><CapitalHistory /></SuperOnly> },
+      { path: 'finance/sales', element: <SuperOnly><MonthlySales /></SuperOnly> },
+      { path: 'finance/sales/input', element: <SuperOnly><SalesInput /></SuperOnly> },
       // ponytail: 출고정산은 지금 쓰는 엑셀을 받아 옮길 예정이라 준비 중
       { path: 'finance/shipping', element: <ComingSoon backTo="/admin" /> },
       { path: 'settings', element: <Navigate to="/admin/settings/notices" replace /> },

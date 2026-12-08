@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { getJson, patchJson, type ApiResult } from '@/lib/api'
+import { getJson, must, patchJson } from '@/lib/api'
 import type { FactoryGrade } from '@/mocks/factories'
 
 // 고객 공장 API (BE src/lib/factories). 우리 고객사와 거래 중인 공장만 내려온다
@@ -40,12 +40,6 @@ type ApiDetail = {
 }
 
 const KEY = ['factories']
-
-async function must<T>(call: Promise<ApiResult<T>>) {
-  const res = await call
-  if (!res.ok) throw Object.assign(new Error(res.code), { status: res.status })
-  return res.data
-}
 
 // ponytail: 한 번에 50개(BE 최대)까지 받아 화면에서 검색한다. 거래 공장이 50곳을 넘으면 서버 검색·페이지로 바꾼다
 export const useFactories = () =>

@@ -5,7 +5,7 @@ import { NavLink, useLocation } from 'react-router'
 import type { Messages } from '@/i18n/locales/ko'
 import { cn } from '@/lib/utils'
 import { adminCounts } from '@/mocks/admin'
-import { useDepositEntries } from './deposit/data'
+import { useDepositSummary } from './deposit/data'
 import { useAdminUser } from './me'
 
 type Tone = 'danger' | 'warning'
@@ -60,7 +60,7 @@ const MENU: Group[] = [
     icon: CreditCard,
     children: [
       { key: 'capital', to: '/admin/finance/capital', superOnly: true, tag: 'super' },
-      { key: 'sales', to: '/admin/finance/sales' },
+      { key: 'sales', to: '/admin/finance/sales', superOnly: true, tag: 'super' },
       { key: 'shipping', to: '/admin/finance/shipping', tag: 'excel' },
     ],
   },
@@ -103,9 +103,9 @@ export function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname } = useLocation()
   const [closed, setClosed] = useState<string[]>([])
   const isSuper = useAdminUser().role === 'SUPER'
-  // 승인 대기 수는 예치금 화면과 같은 캐시에서 센다 (승인하면 바로 줄어든다)
-  const { data: entries = [] } = useDepositEntries()
-  const countOf = (c: Leaf) => (c.key === 'depositApprovals' ? entries.filter((e) => e.state === 'pending').length : c.count)
+  // 승인 대기 수는 예치금 요약에서 (승인·반려하면 다시 읽어 바로 줄어든다)
+  const pending = useDepositSummary().data?.pending.count
+  const countOf = (c: Leaf) => (c.key === 'depositApprovals' ? pending : c.count)
 
   return (
     <nav aria-label={t('admin.menu')} className="flex flex-col gap-1">

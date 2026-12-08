@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { getJson, type ApiResult } from '@/lib/api'
+import { getJson, must } from '@/lib/api'
 
 // 고객 예치금 API (BE docs/deposit-api.md). 금액은 CNY 십진수 문자열로 와서 화면에서 숫자로 바꾼다
 
@@ -35,12 +35,6 @@ type ApiOverview = {
 type ApiTx = Omit<Transaction, 'amount' | 'balance'> & { amount: string; balance: string }
 
 export const TX_PAGE_SIZE = 10
-
-async function must<T>(call: Promise<ApiResult<T>>) {
-  const res = await call
-  if (!res.ok) throw Object.assign(new Error(res.code), { status: res.status })
-  return res.data
-}
 
 /** PostgreSQL 시각 문자열(2026-12-05 23:01:02.12+00)을 Date가 읽는 ISO로 */
 const iso = (v: string) => v.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00')
@@ -86,9 +80,3 @@ export const useTransactions = (f: TxFilter, page: number) =>
 /** 같은 필터의 전체 내역 CSV (BE가 만든다) */
 export const exportUrl = (f: TxFilter) => `/api/deposit/transactions/export?${params(f)}`
 export const invoiceUrl = (id: string) => `/api/deposit/invoices/${id}/download`
-
-/** 파일 받기. 링크 이동은 토큰 갱신을 못 거치므로 먼저 로그인 상태를 확인(필요하면 갱신)하고 이동한다 */
-export async function download(url: string) {
-  await getJson('/api/auth/me')
-  window.location.assign(url)
-}

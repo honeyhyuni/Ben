@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { postJson } from '@/lib/api'
 import { useErrorText } from './error-text'
 
-export type PhonePurpose = 'MAIN_SIGNUP' | 'SUB_SIGNUP' | 'SSO_SIGNUP'
+export type PhonePurpose = 'MAIN_SIGNUP' | 'SUB_SIGNUP' | 'SSO_SIGNUP' | 'ACCOUNT_RECOVERY' | 'PASSWORD_RESET'
 export type VerifiedPhone = { phone: string; token: string }
 
 const RESEND_SECONDS = 60 // BE 재발송 제한과 같다

@@ -3,6 +3,8 @@ import type { Messages } from './ko'
 
 const en: Messages = {
   common: {
+    prev: 'Prev',
+    next: 'Next',
     save: 'Save',
     cancel: 'Cancel',
     done: 'Done',
@@ -15,6 +17,8 @@ const en: Messages = {
     history: 'History',
     tbd: 'TBD',
     comingSoon: 'This page is coming soon.',
+    downloadFailed: 'Could not download the file. Please try again later.',
+    fileUnavailable: 'The file has not been uploaded yet. Please contact your manager.',
     notFound: 'Page not found.',
     toHome: 'Go home',
     customerName: '{{name}}',
@@ -92,7 +96,7 @@ const en: Messages = {
       colDue: 'Due',
       colStatus: 'Status',
     },
-    notice: { title: 'Notices', important: 'Important', normal: 'General' },
+    notice: { title: 'Notices', important: 'Important', normal: 'General', loading: 'Loading…', empty: 'No notices yet.', loadError: 'Could not load notices. Please try again later.', notFound: 'Notice not found.' },
     factory: {
       title: 'Partner factories',
       grades: { excellent: 'Excellent', good: 'Good' },
@@ -373,8 +377,6 @@ const en: Messages = {
       empty: 'No orders yet.',
       loading: 'Loading…',
       loadError: 'Could not load orders. Please try again shortly.',
-      prev: 'Prev',
-      next: 'Next',
     },
   },
   members: {
@@ -601,6 +603,20 @@ const en: Messages = {
     hidePassword: 'Hide password',
     remember: 'Keep me signed in',
     findAccount: 'Find ID · Password',
+    recovery: {
+      desc: 'Verify the phone number you signed up with to find your account.',
+      none: 'No account is registered with this number.',
+      memberType: { MAIN: 'Main account', SUB: 'Sub account' },
+      ssoOnly: 'Social login only',
+      reset: 'Reset password',
+      resetFor: 'Reset the password for {{id}}. Please verify your phone once more.',
+      newPassword: 'New password',
+      confirm: 'Confirm new password',
+      resetSubmit: 'Change password',
+      resetDone: 'Password changed. You have been signed out on other devices.',
+      back: 'Back',
+      toLogin: 'Go to login',
+    },
     noAccount: "Don't have an account?",
     signup: 'Sign up',
     hero: {
@@ -645,6 +661,7 @@ const en: Messages = {
       OAUTH_EMAIL_REQUIRED: 'Please allow email sharing in the social login.',
       ONBOARDING_AUTH_REQUIRED: 'Please sign in with social login again.',
       ONBOARDING_SESSION_EXPIRED: 'Your sign-up session expired. Please sign in with social login again.',
+      RECOVERY_NOT_AVAILABLE: 'This account cannot reset its password. Use social login or contact BEN.',
       default: "Couldn't log in. Please try again shortly.",
     },
   },
@@ -721,6 +738,22 @@ const en: Messages = {
     companyName: 'Enter at least 2 characters',
     accountCode: 'Use 3-30 letters, numbers, or -',
     invitationCode: 'Enter 12 uppercase letters or numbers',
+  },
+  topBar: {
+    search: 'Search',
+    searchPlaceholder: 'Search notices and factories',
+    notifications: 'Notifications',
+    empty: 'No new notifications.',
+    sources: { NOTICE: 'Notice', DEPOSIT: 'Deposit' },
+    profile: 'My info',
+  },
+  searchPage: {
+    title: 'Results for "{{q}}"',
+    groups: { notices: 'Notices', factories: 'Partner factories' },
+    empty: 'No results found.',
+    error: 'Search failed. Please try again later.',
+    loading: 'Searching…',
+    unavailable: 'Orders, products and sourcing items are not searchable yet.',
   },
 }
 

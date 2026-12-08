@@ -1,8 +1,6 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ParseKeys } from 'i18next'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { getJson, patchJson, putJson, type ApiResult } from '@/lib/api'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { getJson, must, patchJson, putJson, type ApiResult } from '@/lib/api'
+import { useApiDone } from '@/lib/hooks'
 
 // 관리자 고객사 관리 API (BE docs/admin-customers-api.md). 금액은 소수 정밀도를 지킨 문자열로 온다
 
@@ -47,12 +45,6 @@ export type CustomerDetail = CustomerRow & {
 export const PAGE_SIZE = 20
 const KEY = ['admin', 'customers']
 
-async function must<T>(call: Promise<ApiResult<T>>) {
-  const res = await call
-  if (!res.ok) throw Object.assign(new Error(res.code), { status: res.status })
-  return res.data
-}
-
 export const useCustomers = (q: string, status: 'ALL' | CustomerStatus, page: number) =>
   useQuery({
     queryKey: [...KEY, 'list', q, status, page],
@@ -69,12 +61,15 @@ export const useCustomer = (id: string | undefined) =>
   })
 
 // ponytail: 고객사 이름표는 100곳(BE 최대)까지. 고객사가 더 많아지면 주문 API가 이름을 같이 주도록 BE에 요청한다
-export const useCustomerNames = () => {
-  const { data } = useQuery({
+// ponytail: 고객사 선택지·이름표는 앞 100곳(BE 최대)만. 고객사가 100곳을 넘으면 검색형 선택으로 바꾼다
+export const useCustomerList = () =>
+  useQuery({
     queryKey: [...KEY, 'names'],
-    queryFn: () => must(getJson<Page<CustomerRow>>('/api/admin/customers?pageSize=100')),
-  })
-  const names = new Map(data?.items.map((c) => [c.id, c.name]))
+    queryFn: async () => (await must(getJson<Page<CustomerRow>>('/api/admin/customers?pageSize=100'))).items,
+  }).data ?? []
+
+export const useCustomerNames = () => {
+  const names = new Map(useCustomerList().map((c) => [c.id, c.name]))
   return (accountId: string) => names.get(accountId) ?? '-'
 }
 
@@ -87,18 +82,8 @@ export const useManagers = () =>
 
 /** 담당자 배정·이용 정지. 성공하면 목록과 상세를 다시 읽는다. 실패하면 문구를 띄우고 false */
 export function useCustomerActions(id: string) {
-  const qc = useQueryClient()
-  const { t, i18n } = useTranslation()
-  const run = async (call: Promise<ApiResult<unknown>>) => {
-    const res = await call
-    if (!res.ok) {
-      const key = `adminPages.customers.errors.${res.code}`
-      toast.error(t(i18n.exists(key) ? (key as ParseKeys) : 'adminPages.customers.errors.default'))
-      return false
-    }
-    await qc.invalidateQueries({ queryKey: KEY })
-    return true
-  }
+  const done = useApiDone('adminPages.customers.errors', KEY)
+  const run = async (call: Promise<ApiResult<unknown>>) => !!(await done(await call))
   return {
     assignManager: (managerUserId: string | null, reason: string) => run(putJson(`/api/admin/customers/${id}/manager`, { managerUserId, reason })),
     changeStatus: (active: boolean, reason: string) => run(patchJson(`/api/admin/customers/${id}/status`, { active, reason })),

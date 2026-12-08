@@ -1,12 +1,13 @@
 import { ChevronRight, Search } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { FilterChips } from '@/components/filter-chips'
+import { Pager } from '@/components/pager'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cny, day } from '@/lib/format'
+import { useDebounced } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 import { panel, td, th } from '../styles'
 import { PageHead } from '../ui'
@@ -21,16 +22,11 @@ export default function AdminCustomers() {
   const p = 'adminPages.customers'
   const [status, setStatus] = useState<'ALL' | CustomerStatus>('ALL')
   const [query, setQuery] = useState('')
-  const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   // 글자마다 요청하지 않게 입력이 멈추면 검색
-  useEffect(() => {
-    const id = setTimeout(() => { setQ(query.trim()); setPage(1) }, 300)
-    return () => clearTimeout(id)
-  }, [query])
+  const q = useDebounced(query.trim())
   const { data, isPending, isError } = useCustomers(q, status, page)
   const rows = data?.items ?? []
-  const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE))
   const cols = ['customer', 'owner', 'manager', 'balance', 'members', 'status', 'joined'] as const
 
   return (
@@ -46,7 +42,7 @@ export default function AdminCustomers() {
         <div className="p-4">
           <div className="relative w-full sm:w-72">
             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={100} placeholder={t(`${p}.searchPlaceholder`)} aria-label={t('adminPages.search')} className="h-10 pl-9" />
+            <Input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1) }} maxLength={100} placeholder={t(`${p}.searchPlaceholder`)} aria-label={t('adminPages.search')} className="h-10 pl-9" />
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -93,13 +89,7 @@ export default function AdminCustomers() {
             </tbody>
           </table>
         </div>
-        {lastPage > 1 && (
-          <div className="flex items-center justify-center gap-3 p-3 text-sm">
-            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t(`${p}.prev`)}</Button>
-            <span className="tabular-nums">{page} / {lastPage}</span>
-            <Button size="sm" variant="outline" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>{t(`${p}.next`)}</Button>
-          </div>
-        )}
+        <Pager page={page} total={data?.total ?? 0} pageSize={PAGE_SIZE} onChange={setPage} className="p-3" />
       </section>
     </div>
   )

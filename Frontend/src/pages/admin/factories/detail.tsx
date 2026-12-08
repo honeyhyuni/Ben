@@ -1,4 +1,4 @@
-import { FileText, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -6,11 +6,15 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { day, kstDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { findFactory } from '@/mocks/factories'
-import { customers, factoryActive, factoryAdmin, managers } from '@/mocks/admin'
-import { panel, td, th } from '../styles'
-import { Panel, Pick, Stat, StepBar } from '../ui'
+import { useCustomerList, useManagers } from '../customers/data'
+import { FileBox } from '../file-box'
+import { panel } from '../styles'
+import { Panel, Pick } from '../ui'
+import { fileUrl, useAdminFactory, useAdminFactoryFiles, useAdminFactoryIssues, useFactoryActions, type FactoryFile, type FactoryIssue } from './data'
+
+const p = 'adminPages.factories'
 
 function Rows({ rows }: { rows: [string, string][] }) {
   return (
@@ -18,45 +22,88 @@ function Rows({ rows }: { rows: [string, string][] }) {
       {rows.map(([label, value]) => (
         <div key={label} className="flex gap-4 py-2.5">
           <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-keep">{value}</dd>
+          <dd className="min-w-0 break-words">{value || '-'}</dd>
         </div>
       ))}
     </dl>
   )
 }
 
-/** 공장 상세 (관리자): 진행 중 오더, 이슈, 공장 정보·연락처(내부), 담당자, 파일, 메모 */
+/** 이슈 등록 폼: 거래 중인 고객사에만 등록할 수 있다 */
+function IssueForm({ id, accounts, onDone }: { id: string; accounts: { accountId: string; name: string }[]; onDone: () => void }) {
+  const { t } = useTranslation()
+  const { addIssue } = useFactoryActions(id)
+  const [accountId, setAccountId] = useState<string | null>(accounts[0]?.accountId ?? null)
+  const [type, setType] = useState<FactoryIssue['type']>('DELAY')
+  const [title, setTitle] = useState('')
+  const [orderCode, setOrderCode] = useState('')
+  const [date, setDate] = useState(kstDate)
+  const [busy, setBusy] = useState(false)
+  if (!accounts.length) return <p className="mb-3 rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">{t(`${p}.issueNeedsCustomer`)}</p>
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!accountId || !title.trim() || !date) return
+    setBusy(true)
+    // 날짜만 고르므로 한국시간 0시로 보낸다
+    const ok = await addIssue({ accountId, type, title: title.trim(), orderCode: orderCode.trim() || null, occurredAt: `${date}T00:00:00+09:00` })
+    setBusy(false)
+    if (ok) onDone()
+  }
+  return (
+    <form onSubmit={submit} className="mb-3 grid gap-2 rounded-xl bg-muted/50 p-3 sm:grid-cols-2">
+      <Pick label={t(`${p}.issueCustomer`)} value={accountId} onChange={setAccountId} options={accounts.map((a) => ({ value: a.accountId, label: a.name }))} />
+      <Pick label={t(`${p}.issueType`)} value={type} onChange={(v) => setType(v as FactoryIssue['type'])} options={(['DELAY', 'DEFECT', 'ETC'] as const).map((v) => ({ value: v, label: t(`${p}.issueTypes.${v}`) }))} />
+      <Input className="h-10 sm:col-span-2" maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t(`${p}.issueTitle`)} aria-label={t(`${p}.issueTitle`)} />
+      <Input className="h-10" maxLength={100} value={orderCode} onChange={(e) => setOrderCode(e.target.value)} placeholder={t(`${p}.issueOrder`)} aria-label={t(`${p}.issueOrder`)} />
+      <Input type="date" className="h-10" value={date} onChange={(e) => setDate(e.target.value)} aria-label={t(`${p}.issueDate`)} />
+      <Button type="submit" className="h-10 sm:col-span-2" disabled={busy || !accountId || !title.trim() || !date}>{t('adminPages.register')}</Button>
+    </form>
+  )
+}
+
+/** 공장 상세 (관리자): 이슈, 거래 고객사, 공장 정보·연락처(내부), 담당자, 파일, 내부 메모 */
 export default function AdminFactoryDetail() {
   const { t } = useTranslation()
-  const p = 'adminPages.factories'
   const { id } = useParams()
-  const f = findFactory(id)
-  const extra = id ? factoryAdmin[id] : undefined
-  const [manager, setManager] = useState<string | null>(extra?.manager ?? null)
-  const [memos, setMemos] = useState(extra?.memo ? [{ who: '정효은', at: '10.10', text: extra.memo }] : [])
-  const soon = () => toast(t('common.comingSoon'))
+  const { data, isPending } = useAdminFactory(id)
+  const factoryId = data?.factory.id
+  const { data: issues = [] } = useAdminFactoryIssues(factoryId)
+  const { data: files = [] } = useAdminFactoryFiles(factoryId)
+  const { data: managers = [] } = useManagers()
+  const customers = useCustomerList()
+  const actions = useFactoryActions(factoryId)
+  const [issueOpen, setIssueOpen] = useState(false)
+  const [connectId, setConnectId] = useState<string | null>(null)
+  const [visibility, setVisibility] = useState<FactoryFile['visibility']>('INTERNAL')
+  const [busy, setBusy] = useState(false)
 
-  if (!f || !extra) {
+  if (!data) {
     return (
       <div className="space-y-4">
         <Link to="/admin/factories" className="text-[13px] text-muted-foreground hover:text-foreground">← {t(`${p}.back`)}</Link>
-        <p className={cn(panel, 'py-16 text-center text-sm text-muted-foreground')}>{t('factories.notFound')}</p>
+        <p className={cn(panel, 'py-16 text-center text-sm text-muted-foreground')}>{t(isPending && id ? 'adminPages.deposit.loading' : 'factories.notFound')}</p>
       </div>
     )
   }
 
-  const { orders, names } = factoryActive(f.id)
-  const open = f.issues.filter((i) => !i.resolved)
-  const byCustomer = names.map((name) => {
-    const list = orders.filter((o) => customers.find((c) => c.id === o.customerId)?.name === name)
-    return { name, count: list.length, amount: list.reduce((s, o) => s + (o.amount ?? 0), 0) }
-  })
-  const addMemo = (e: FormEvent<HTMLFormElement>) => {
+  const { factory: f, internal, tags, accounts, notes } = data
+  const active = accounts.filter((a) => a.status === 'ACTIVE')
+  const open = issues.filter((i) => !i.resolved)
+  const nameOf = (userId: string | null | undefined) => managers.find((m) => m.userId === userId)?.name ?? '-'
+  const customerName = (accountId: string) => accounts.find((a) => a.accountId === accountId)?.name ?? '-'
+  const run = async (fn: () => Promise<unknown>, okMsg?: string) => {
+    setBusy(true)
+    const ok = await fn()
+    setBusy(false)
+    if (ok && okMsg) toast.success(okMsg)
+    return ok
+  }
+  const addNote = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const input = e.currentTarget.elements.namedItem('memo') as HTMLInputElement
-    if (!input.value.trim()) return
-    setMemos((l) => [{ who: '김대표', at: '방금', text: input.value.trim() }, ...l])
-    input.value = ''
+    const form = e.currentTarget
+    const content = String(new FormData(form).get('memo') ?? '').trim()
+    if (content && (await run(() => actions.addNote(f.id, content)))) form.reset()
   }
 
   return (
@@ -66,155 +113,141 @@ export default function AdminFactoryDetail() {
       <section className={cn(panel, 'flex flex-wrap items-center gap-4 p-6')}>
         <span className="flex size-16 items-center justify-center rounded-2xl bg-primary-soft text-2xl font-bold text-primary">{f.name[0]}</span>
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-extrabold">{f.name}</h1>
-            <Badge variant="success">{t(`${p}.trading`)}</Badge>
+            <Badge variant={f.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`${p}.statusTabs.${f.status}`)}</Badge>
+            <Badge variant="info">{t(`${p}.grades.${f.grade}`)}</Badge>
           </div>
-          <p className="text-[13px] text-muted-foreground">
-            {[f.legalName, f.region.replace('중국 ', ''), f.tags.slice(0, 2).join(', '), extra.code, extra.registeredAt].join(' · ')}
-          </p>
+          <p className="text-[13px] text-muted-foreground">{[f.legalName, f.region, f.primaryCategory, f.code, day(f.createdAt)].filter(Boolean).join(' · ')}</p>
+          {tags.length > 0 && <p className="text-xs text-muted-foreground">{tags.join(', ')}</p>}
         </div>
-        <Button variant="outline" onClick={soon}><Pencil /> {t(`${p}.editInfo`)}</Button>
+        <Button variant="outline" nativeButton={false} render={<Link to={`/admin/factories/${f.id}/edit`} />}><Pencil /> {t(`${p}.editInfo`)}</Button>
       </section>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t(`${p}.detailKpi.active`)} value={orders.length} unit={t('adminPages.caseUnit')} note={t(`${p}.detailKpi.customers`, { count: names.length })} />
-        <Stat label={t(`${p}.detailKpi.amount`)} value={f.totalAmount.toLocaleString('ko-KR')} unit={t('adminPages.yuanUnit')} note={t(`${p}.detailKpi.amountNote`, { count: f.deals })} />
-        <Stat
-          label={t(`${p}.detailKpi.issues`)}
-          value={open.length}
-          unit={t('adminPages.caseUnit')}
-          tone={open.length ? 'danger' : 'default'}
-          highlight={open.length ? 'danger' : undefined}
-        />
-        <Stat label={t(`${p}.detailKpi.onTime`)} value={f.onTimeRate} unit="%" note={t(`${p}.detailKpi.lead`, { days: f.avgLeadDays })} />
-      </div>
-
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
-          <Panel title={t(`${p}.activeOrders`)} action={<Badge variant="info">{t('adminPages.count', { count: orders.length })}</Badge>}>
-            {orders.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">{t('adminPages.none')}</p>
-            ) : (
-              <>
-                <div className="mb-4 grid gap-2 sm:grid-cols-3">
-                  {byCustomer.map((c) => (
-                    <div key={c.name} className="rounded-xl border p-3.5">
-                      <div className="text-sm font-bold">{c.name}</div>
-                      <div className="text-xs text-muted-foreground">{t('adminPages.count', { count: c.count })}</div>
-                      <div className="mt-1.5 text-sm font-bold tabular-nums">{c.amount.toLocaleString('ko-KR')} {t('adminPages.yuanUnit')}</div>
-                    </div>
-                  ))}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[720px]">
-                    <thead>
-                      <tr className="bg-muted/40">
-                        {(['customer', 'order', 'product', 'qty', 'step', 'due', 'amount', 'status'] as const).map((c) => (
-                          <th key={c} className={th}>{t(`${p}.orderCols.${c}`)}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {orders.map((o) => (
-                        <tr key={o.id} className="border-b border-divider">
-                          <td className={cn(td, 'font-semibold')}>{customers.find((c) => c.id === o.customerId)?.name}</td>
-                          <td className={td}><Link to={`/admin/orders/${o.id}`} className="font-semibold text-primary hover:underline">{o.id}</Link></td>
-                          <td className={td}>{o.product}</td>
-                          <td className={cn(td, 'tabular-nums')}>{o.quantity?.toLocaleString('ko-KR') ?? '-'}</td>
-                          <td className={td}><StepBar step={o.step} delayed={o.delayed} /></td>
-                          <td className={cn(td, 'tabular-nums')}>{o.dueDate ?? '-'}</td>
-                          <td className={cn(td, 'tabular-nums')}>{o.amount?.toLocaleString('ko-KR') ?? '-'}</td>
-                          <td className={td}>
-                            {o.status !== 'quote' && (
-                              <Badge variant={o.status === 'normal' ? 'success' : o.status === 'delayed' ? 'danger' : 'warning'}>{t(`adminPages.status.${o.status}`)}</Badge>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </Panel>
-
-          <Panel title={t(`${p}.issueHistory`)} action={<button type="button" onClick={soon} className="text-[13px] font-semibold text-primary hover:underline">{t('adminPages.orderDetail.addIssue')}</button>}>
-            {f.issues.length === 0 ? (
+          <Panel
+            title={<>{t(`${p}.issueHistory`)} {open.length > 0 && <Badge variant="danger">{t(`${p}.openIssues`, { count: open.length })}</Badge>}</>}
+            action={<button type="button" onClick={() => setIssueOpen((v) => !v)} className="text-[13px] font-semibold text-primary hover:underline">{t('adminPages.orderDetail.addIssue')}</button>}
+          >
+            {issueOpen && <IssueForm id={f.id} accounts={active} onDone={() => setIssueOpen(false)} />}
+            {issues.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{t('adminPages.none')}</p>
             ) : (
               <ul className="divide-y divide-divider">
-                {f.issues.map((i) => (
-                  <li key={i.id} className="flex gap-3 py-3.5">
+                {issues.map((i) => (
+                  <li key={i.id} className="flex flex-wrap items-start gap-3 py-3.5">
                     <Badge variant={i.resolved ? 'neutral' : 'danger'} className="mt-0.5">{t(`${p}.issueStates.${i.resolved ? 'resolved' : 'open'}`)}</Badge>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">{i.title}</div>
-                      {i.orderId && (
-                        <Link to={`/admin/orders/${i.orderId}`} className="text-xs text-muted-foreground hover:text-primary hover:underline">{i.orderId}</Link>
-                      )}
+                      <div className="text-sm font-bold">
+                        <span className="mr-1.5 text-xs font-normal text-muted-foreground">{t(`${p}.issueTypes.${i.type}`)}</span>
+                        {i.title}
+                      </div>
+                      <div className="text-xs text-muted-foreground">{[customerName(i.accountId), i.orderCode].filter(Boolean).join(' · ')}</div>
                     </div>
-                    <span className="text-xs text-muted-foreground tabular-nums">{i.date}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{day(i.occurredAt)}</span>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy} onClick={() => run(() => actions.resolveIssue(i.id, !i.resolved))}>
+                      {t(`${p}.${i.resolved ? 'reopen' : 'resolve'}`)}
+                    </Button>
                   </li>
                 ))}
               </ul>
             )}
           </Panel>
+
+          <Panel title={t(`${p}.customers`)} action={<Badge variant="info">{t('adminPages.count', { count: active.length })}</Badge>}>
+            <p className="-mt-2 mb-3 text-xs text-muted-foreground">{t(`${p}.customersHint`)}</p>
+            <ul className="divide-y divide-divider">
+              {accounts.map((a) => (
+                <li key={a.accountId} className={cn('flex items-center gap-3 py-2.5 text-sm', a.status !== 'ACTIVE' && 'opacity-60')}>
+                  <Link to={`/admin/customers/${a.accountId}`} className="min-w-0 flex-1 truncate font-semibold hover:underline">{a.name}</Link>
+                  <Badge variant={a.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`${p}.linkStates.${a.status}`)}</Badge>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy} onClick={() => run(() => actions.connect(a.accountId, a.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE'))}>
+                    {t(`${p}.${a.status === 'ACTIVE' ? 'disconnect' : 'reconnect'}`)}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 flex gap-2">
+              <Pick
+                className="flex-1"
+                label={t(`${p}.connectPick`)}
+                value={connectId}
+                onChange={setConnectId}
+                placeholder={t(`${p}.connectPick`)}
+                options={customers.filter((c) => !active.some((a) => a.accountId === c.id)).map((c) => ({ value: c.id, label: c.name }))}
+              />
+              <Button
+                className="h-10"
+                disabled={!connectId || busy}
+                onClick={async () => {
+                  if (connectId && (await run(() => actions.connect(connectId, 'ACTIVE'), t(`${p}.connected`)))) setConnectId(null)
+                }}
+              >
+                {t(`${p}.connect`)}
+              </Button>
+            </div>
+          </Panel>
         </div>
 
         <div className="space-y-4">
-          <Panel title={t(`${p}.info`)} action={<button type="button" onClick={soon} className="text-[13px] font-semibold text-primary hover:underline">{t('adminPages.edit')}</button>}>
+          <Panel title={t(`${p}.info`)}>
             <Rows
               rows={[
-                [t(`${p}.infoRows.address`), f.address],
-                [t(`${p}.infoRows.items`), f.tags.join(', ')],
-                [t(`${p}.infoRows.capacity`), extra.capacity],
-                [t(`${p}.infoRows.moq`), extra.moq],
-                [t(`${p}.infoRows.sample`), extra.sampleDays],
-                [t(`${p}.infoRows.payment`), extra.payment],
+                [t(`${p}.infoRows.address`), [f.region, f.address].filter(Boolean).join(' · ')],
+                [t(`${p}.infoRows.items`), internal?.items ?? ''],
+                [t(`${p}.infoRows.capacity`), internal?.capacity ?? ''],
+                [t(`${p}.infoRows.moq`), internal?.moq ?? ''],
+                [t(`${p}.infoRows.lead`), internal?.lead ?? ''],
+                [t(`${p}.infoRows.sample`), internal?.sample ?? ''],
+                [t(`${p}.infoRows.payment`), internal?.payment ?? ''],
               ]}
             />
           </Panel>
-          <Panel
-            title={<>{t(`${p}.contact`)} <Badge variant="neutral">{t('adminPages.internal')}</Badge></>}
-            action={<button type="button" onClick={soon} className="text-[13px] font-semibold text-primary hover:underline">{t('adminPages.edit')}</button>}
-          >
+          <Panel title={<>{t(`${p}.contact`)} <Badge variant="neutral">{t('adminPages.internal')}</Badge></>}>
             <Rows
               rows={[
-                [t(`${p}.contactRows.name`), extra.contact.name],
-                [t(`${p}.contactRows.wechat`), extra.contact.wechat],
-                [t(`${p}.contactRows.phone`), extra.contact.phone],
+                [t(`${p}.contactRows.name`), [internal?.contactName, internal?.contactTitle].filter(Boolean).join(' · ')],
+                [t(`${p}.contactRows.wechat`), internal?.wechat ?? ''],
+                [t(`${p}.contactRows.phone`), internal?.phone ?? ''],
+                [t(`${p}.contactRows.email`), internal?.email ?? ''],
               ]}
             />
             <p className="mt-2 text-xs text-muted-foreground">{t(`${p}.contactHint`)}</p>
           </Panel>
           <Panel title={t(`${p}.benManager`)}>
-            <Pick label={t(`${p}.benManager`)} value={manager} onChange={setManager} options={managers.map((m) => ({ value: m.name, label: `${m.name} ${t('adminPages.roles.MANAGER')}` }))} />
+            <p className="text-sm font-semibold">{nameOf(internal?.managerUserId)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t(`${p}.managerHint`)}</p>
           </Panel>
-          <Panel title={t(`${p}.files`)} action={<button type="button" onClick={soon} className="text-[13px] font-semibold text-primary hover:underline">{t(`${p}.upload`)}</button>}>
-            <ul className="divide-y divide-divider">
-              {f.files.map((file) => (
-                <li key={file.id}>
-                  <button type="button" onClick={soon} className="flex w-full items-center gap-3 py-2.5 text-left text-sm hover:text-primary">
-                    <FileText className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">{file.date}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <Panel title={t(`${p}.files`)}>
+            <FileBox
+              files={files.map((file) => ({ ...file, tag: <Badge variant={file.visibility === 'CUSTOMERS' ? 'info' : 'neutral'}>{t(`${p}.visibilities.${file.visibility}`)}</Badge> }))}
+              urlOf={(fileId) => fileUrl(f.id, fileId)}
+              upload={(file) => actions.upload(file, visibility)}
+              remove={actions.removeFile}
+              hint={t(`${p}.fileHint`)}
+            >
+              <Pick
+                className="flex-1"
+                label={t(`${p}.visibility`)}
+                value={visibility}
+                onChange={(v) => setVisibility(v as FactoryFile['visibility'])}
+                options={(['INTERNAL', 'CUSTOMERS'] as const).map((v) => ({ value: v, label: t(`${p}.visibilities.${v}`) }))}
+              />
+            </FileBox>
           </Panel>
           <Panel title={t(`${p}.memo`)}>
             <ul className="space-y-2">
-              {memos.map((m, i) => (
-                <li key={i} className="rounded-xl bg-muted/60 p-3">
-                  <div className="flex justify-between text-xs"><b>{m.who}</b><span className="text-muted-foreground">{m.at}</span></div>
-                  <p className="mt-1 text-sm">{m.text}</p>
+              {notes.map((m) => (
+                <li key={m.id} className="rounded-xl bg-muted/60 p-3">
+                  <div className="flex justify-between text-xs"><b>{nameOf(m.actorUserId)}</b><span className="text-muted-foreground tabular-nums">{day(m.createdAt)}</span></div>
+                  <p className="mt-1 text-sm break-words whitespace-pre-line">{m.content}</p>
                 </li>
               ))}
             </ul>
-            <form onSubmit={addMemo} className="mt-3 flex gap-2">
-              <Input name="memo" placeholder={t(`${p}.memoPlaceholder`)} aria-label={t(`${p}.memo`)} className="h-10" />
-              <Button type="submit" className="h-10 bg-foreground text-background hover:bg-foreground/90">{t('adminPages.register')}</Button>
+            <form onSubmit={addNote} className="mt-3 flex gap-2">
+              <Input name="memo" maxLength={5000} placeholder={t(`${p}.memoPlaceholder`)} aria-label={t(`${p}.memo`)} className="h-10" />
+              <Button type="submit" disabled={busy} className="h-10 bg-foreground text-background hover:bg-foreground/90">{t('adminPages.register')}</Button>
             </form>
           </Panel>
         </div>

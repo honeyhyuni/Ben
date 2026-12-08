@@ -10,7 +10,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { num, yuan } from '@/lib/format'
-import { cn } from '@/lib/utils'
+import { cn, uuid } from '@/lib/utils'
 import { getJson, postJson } from '@/lib/api'
 import { CART_KEY, cents, fromCents, marketLabel, useCart, useCartActions, useSourcingError, useSourcingItems, variantOf, type CartEntry, type CartLine, type SourcingItem } from './data'
 
@@ -210,7 +210,7 @@ export default function SourcingCart() {
   const order = async () => {
     setBusy(true)
     const res = await postJson('/api/purchase/orders', {
-      requestKey: crypto.randomUUID(),
+      requestKey: uuid(),
       cartItemIds: chosen.flatMap((c) => c.lines.map((l) => l.id)),
       expectedTotal: fromCents(totalCents),
       shippingMethod: shipping,

@@ -6,6 +6,10 @@ import { Trans, useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useOrderActions } from '@/lib/orders'
+import { uuid } from '@/lib/utils'
+import { useFactoryOptions } from '../factories/data'
+import { useMyInfo } from '../my-info/data'
 import type { ReorderState } from '../products/reorder'
 import { BasicInfoSection } from './basic-info-section'
 import { NextSteps, OrderSummary } from './order-summary'
@@ -61,17 +65,42 @@ function OrderForm({ kind }: { kind: Kind }) {
   const reorder = (useLocation().state as { reorder?: ReorderState } | null)?.reorder
   const [defaultValues] = useState(() => (reorder ? fromReorder(reorder) : loadDraft(kind)))
   const form = useForm<NewOrderForm>({ resolver: zodResolver(newOrderSchema), defaultValues })
+  const actions = useOrderActions()
+  const { data: factories } = useFactoryOptions()
+  const { data: info } = useMyInfo()
+  // 같은 요청을 다시 보내도(더블클릭·재시도) BE가 한 건으로 처리하도록 화면마다 한 번 만든다
+  const [requestKey] = useState(uuid)
+  const [busy, setBusy] = useState(false)
 
-  const onValid = (values: NewOrderForm) => {
-    // TODO(API): 오더 요청 API로 전송
-    console.log('[new order]', { kind, ...values })
+  const onValid = async (values: NewOrderForm) => {
+    const { files, factory, inspection, memo, internalCode, destination, ...rest } = values
+    const dest = info?.addresses.find((a) => a.id === destination)
+    setBusy(true)
+    const order = await actions.create({
+      ...rest,
+      kind,
+      requestKey,
+      // BE는 공장 이름(문자열)을 받는다. 물류는 이 칸이 발송처가 된다
+      factory: factory === 'ben' ? t('newOrder.factoryBen.name') : (factories?.find((f) => f.value === factory)?.name ?? t('newOrder.factoryBen.name')),
+      // 관리자도 읽을 수 있게 배송지 id 대신 이름·주소를 보낸다
+      destination: dest ? `${dest.name} · ${dest.address}` : destination,
+      inspection: inspection || undefined,
+      memo: memo || undefined,
+      internalCode: internalCode || undefined,
+    })
+    if (!order || order === true) return setBusy(false)
+    // 첨부는 접수된 다음 한 개씩 올린다. 실패한 파일은 상세에서 다시 올릴 수 있다
+    let failed = 0
+    for (const f of files) if (!(await actions.upload(order.id, f))) failed++
+    setBusy(false)
     try {
       localStorage.removeItem(draftKey(kind))
     } catch {
       // 저장소를 못 쓰는 환경이면 무시
     }
-    toast.success(t('newOrder.toast.submitted'))
-    navigate('/')
+    if (failed) toast.warning(t('newOrder.toast.filesFailed', { count: failed }))
+    else toast.success(t('newOrder.toast.submitted'))
+    navigate(`/orders/${order.id}`)
   }
 
   const saveDraft = () => {
@@ -115,7 +144,7 @@ function OrderForm({ kind }: { kind: Kind }) {
             <NextSteps />
             {/* 데스크톱 버튼. 모바일은 아래 고정 바 사용 */}
             <div className="hidden space-y-2 lg:block">
-              <Button type="submit" className="h-12 w-full text-[15px] font-semibold">
+              <Button type="submit" disabled={busy} className="h-12 w-full text-[15px] font-semibold">
                 <Plus /> {t('newOrder.submit')}
               </Button>
               <Button type="button" variant="outline" className="h-12 w-full text-[15px] font-semibold" onClick={saveDraft}>
@@ -130,7 +159,7 @@ function OrderForm({ kind }: { kind: Kind }) {
           <Button type="button" variant="outline" className="h-11 flex-1 font-semibold" onClick={saveDraft}>
             {t('newOrder.saveDraft')}
           </Button>
-          <Button type="submit" className="h-11 flex-[2] font-semibold">
+          <Button type="submit" disabled={busy} className="h-11 flex-[2] font-semibold">
             <Plus /> {t('newOrder.submit')}
           </Button>
         </div>

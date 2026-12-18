@@ -1,359 +1,209 @@
+import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { FilterChips } from '@/components/filter-chips'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
-import { factories } from '@/mocks/factories'
-import { adminOrders, findCustomer, incomingDoneCount, incomingOrders, managers, type IncomingOrder } from '@/mocks/admin'
 import { KindBadge } from '@/components/order/kind-badge'
 import type { KindTab } from '@/components/order/kind-tabs'
 import { ORDER_KINDS } from '@/components/order/steps'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { getJson, must } from '@/lib/api'
+import { download } from '@/lib/download'
+import { day, num } from '@/lib/format'
+import { fileUrl, shortCode, totalQty, useOrder, useOrderActions, useOrders, type ApiOrder, type OrderDetail } from '@/lib/orders'
+import { cn } from '@/lib/utils'
+import { RequestTab } from '@/pages/customer/orders/tabs'
+import { useManagers } from '../customers/data'
+import type { AdminFactory } from '../factories/data'
 import { panel } from '../styles'
 import { PageHead, Pick, StatusChips } from '../ui'
 
-type Tab = 'waiting' | 'web' | 'file' | 'info_requested' | 'done'
+type Tab = 'waiting' | 'info_requested'
+const p = 'adminPages.incoming'
 
-const matches = (o: IncomingOrder, tab: Tab) =>
-  tab === 'waiting' ? o.state !== 'info_requested' : tab === 'web' || tab === 'file' ? o.kind === tab : tab === 'info_requested' ? o.state === tab : false
+// ponytail: 공장 선택지는 앞 100곳만. 넘으면 검색형 선택으로 바꾼다
+const useFactoryChoices = () =>
+  useQuery({
+    queryKey: ['admin', 'factories', 'choices'],
+    queryFn: async () => (await must(getJson<{ items: AdminFactory[] }>('/api/admin/factories?status=ACTIVE&pageSize=100'))).items,
+  }).data ?? []
 
-const STATE_DOT = { unchecked: 'bg-destructive text-destructive', checking: 'bg-warning text-warning', info_requested: 'bg-violet-500 text-violet-600' } as const
-
-function SourceBadge({ kind }: { kind: IncomingOrder['kind'] }) {
-  const { t } = useTranslation()
-  return <Badge variant={kind === 'web' ? 'info' : 'success'}>{t(`adminPages.incoming.kinds.${kind}`)}</Badge>
-}
-
-function Section({ title, action, children, className }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
+function Section({ title, children, className }: { title: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cn('space-y-3 border-t p-5', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold">{title}</h3>
-        {action}
-      </div>
+      <h3 className="text-sm font-bold">{title}</h3>
       {children}
     </section>
   )
 }
 
-function QtyTable({ rows, editable }: { rows: { color: string; size: string; qty: number }[]; editable?: boolean }) {
+/** 메인·서브 담당, (생산) 공장, 고객 메시지 + 승인·보완 요청·반려 */
+function ConfirmBox({ order, onDone }: { order: OrderDetail; onDone: () => void }) {
   const { t } = useTranslation()
-  const [list, setList] = useState(rows)
-  const total = list.reduce((s, r) => s + (Number(r.qty) || 0), 0)
-  return (
-    <div className="space-y-2">
-      <table className="w-full text-sm">
-        <thead className="bg-muted text-xs text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2 text-left font-normal">{t('adminPages.incoming.cols.color')}</th>
-            <th className="px-3 py-2 text-left font-normal">{t('adminPages.incoming.cols.size')}</th>
-            <th className="px-3 py-2 text-right font-normal">{t('adminPages.incoming.cols.qty')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((r, i) => (
-            <tr key={i} className="border-b border-divider">
-              {editable ? (
-                <>
-                  <td className="py-1.5 pr-1"><Input defaultValue={r.color} aria-label={t('adminPages.incoming.cols.color')} className="h-8" /></td>
-                  <td className="py-1.5 pr-1"><Input defaultValue={r.size} aria-label={t('adminPages.incoming.cols.size')} className="h-8" /></td>
-                  <td className="py-1.5">
-                    <Input
-                      type="number"
-                      defaultValue={r.qty}
-                      aria-label={t('adminPages.incoming.cols.qty')}
-                      className="h-8 text-right"
-                      onChange={(e) => setList((l) => l.map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))}
-                    />
-                  </td>
-                </>
-              ) : (
-                <>
-                  <td className="px-3 py-2.5">{r.color}</td>
-                  <td className="px-3 py-2.5">{r.size}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{r.qty.toLocaleString('ko-KR')}</td>
-                </>
-              )}
-            </tr>
-          ))}
-        </tbody>
-        {editable && (
-          <tfoot>
-            <tr>
-              <td colSpan={2} className="px-3 pt-2 font-bold">{t('adminPages.incoming.sum')}</td>
-              <td className="px-3 pt-2 text-right font-bold text-primary tabular-nums">{total.toLocaleString('ko-KR')}</td>
-            </tr>
-          </tfoot>
-        )}
-      </table>
-      {editable && (
-        <button
-          type="button"
-          onClick={() => setList((l) => [...l, { color: '', size: '', qty: 0 }])}
-          className="w-full rounded-lg border border-dashed py-2 text-[13px] font-semibold text-primary hover:bg-muted/50"
-        >
-          {t('adminPages.incoming.addRow')}
-        </button>
-      )}
-    </div>
-  )
-}
-
-/** 메인·서브 담당, 공장, 안내 예정일 + 버튼 */
-function ConfirmBox({ title, done, onAction, draft }: { title: string; done: string; draft?: boolean; onAction: (a: 'done' | 'info' | 'reject' | 'draft') => void }) {
-  const { t } = useTranslation()
-  const p = 'adminPages.incoming'
-  const [main, setMain] = useState<string | null>(managers[0].name)
-  const [sub, setSub] = useState<string | null>(null)
-  const [factory, setFactory] = useState<string | null>('ben')
-  const people = managers.map((m) => ({ value: m.name, label: `${m.name} ${t('adminPages.roles.MANAGER')}` }))
+  const { command } = useOrderActions()
+  const managers = useManagers().data ?? []
+  const factories = useFactoryChoices()
+  const [main, setMain] = useState<string | null>(order.managerId ?? null)
+  const [sub, setSub] = useState<string | null>(order.assistantId ?? null)
+  const [factory, setFactory] = useState<string>(order.factoryId ?? 'ben')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const people = managers.map((m) => ({ value: m.userId, label: m.name }))
   const factoryOptions = [{ value: 'ben', label: t(`${p}.ben`) }, ...factories.map((f) => ({ value: f.id, label: f.name }))]
+
+  const run = async (action: 'approve' | 'request_info' | 'reject') => {
+    if (action === 'approve' && !main) return toast.error(t(`${p}.mainRequired`))
+    if (action !== 'approve' && !message.trim()) return toast.error(t(`${p}.messageRequired`))
+    setBusy(true)
+    const ok = await command(
+      order,
+      action === 'approve'
+        ? {
+            action,
+            managerId: main!,
+            assistantId: sub || undefined,
+            factoryId: order.kind === 'production' && factory !== 'ben' ? factory : undefined,
+          }
+        : { action, message: message.trim() },
+    )
+    setBusy(false)
+    if (!ok) return
+    toast.success(t(`${p}.toasts.${action}`))
+    onDone()
+  }
+
   return (
-    <Section title={title} className="bg-muted/30">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <Section title={t(`${p}.confirm`)} className="bg-muted/30">
+      <div className="grid gap-3 sm:grid-cols-3">
         <label className="space-y-1.5 text-xs text-muted-foreground">
           {t(`${p}.main`)}
-          <Pick label={t(`${p}.main`)} value={main} onChange={setMain} options={people} />
+          <Pick label={t(`${p}.main`)} value={main} onChange={setMain} options={people} placeholder={t(`${p}.select`)} />
         </label>
         <label className="space-y-1.5 text-xs text-muted-foreground">
           {t(`${p}.sub`)}
-          <Pick label={t(`${p}.sub`)} value={sub} onChange={setSub} options={people} placeholder={t(`${p}.select`)} />
+          <Pick label={t(`${p}.sub`)} value={sub} onChange={setSub} options={people.filter((x) => x.value !== main)} placeholder={t(`${p}.select`)} />
         </label>
-        <label className="space-y-1.5 text-xs text-muted-foreground">
-          {t(`${p}.assignFactory`)}
-          <Pick label={t(`${p}.assignFactory`)} value={factory} onChange={setFactory} options={factoryOptions} />
-        </label>
-        <label className="space-y-1.5 text-xs text-muted-foreground">
-          {t(`${p}.quoteDate`)}
-          <Input type="date" className="h-10" defaultValue="2026-10-13" />
-        </label>
+        {order.kind === 'production' && (
+          <label className="space-y-1.5 text-xs text-muted-foreground">
+            {t(`${p}.assignFactory`)}
+            <Pick label={t(`${p}.assignFactory`)} value={factory} onChange={setFactory} options={factoryOptions} />
+          </label>
+        )}
       </div>
+      <label className="block space-y-1.5 text-xs text-muted-foreground">
+        {t(`${p}.message`)}
+        <Textarea rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t(`${p}.messagePlaceholder`)} />
+      </label>
       <div className="flex flex-wrap gap-2 pt-1">
-        <Button variant="outline" className="h-11 border-warning/50 bg-warning-subtle text-warning hover:bg-warning-soft" onClick={() => onAction('info')}>
+        <Button
+          variant="outline"
+          disabled={busy}
+          className="h-11 border-warning/50 bg-warning-subtle text-warning hover:bg-warning-soft"
+          onClick={() => run('request_info')}
+        >
           {t(`${p}.requestInfo`)}
         </Button>
-        <Button variant="outline" className="h-11" onClick={() => onAction(draft ? 'draft' : 'reject')}>
-          {draft ? t('adminPages.saveDraft') : t(`${p}.reject`)}
+        <Button variant="outline" disabled={busy} className="h-11" onClick={() => run('reject')}>
+          {t(`${p}.reject`)}
         </Button>
-        <Button className="ml-auto h-11 px-5 font-bold" onClick={() => onAction('done')}>
-          {done}
+        <Button disabled={busy} className="ml-auto h-11 px-5 font-bold" onClick={() => run('approve')}>
+          {t(`${p}.complete`)}
         </Button>
       </div>
     </Section>
   )
 }
 
-function Field({ label, children, required }: { label: string; children: ReactNode; required?: boolean }) {
-  return (
-    <label className="block space-y-1.5 text-xs text-muted-foreground">
-      <span>
-        {label}
-        {required && <span className="text-destructive"> *</span>}
-      </span>
-      {children}
-    </label>
-  )
-}
-
-/** 고객 양식 파일: 파일을 보며 품목마다 웹 양식으로 옮겨 적는다 */
-function FileTranscribe({ order }: { order: IncomingOrder }) {
+function Detail({ order, onDone }: { order: ApiOrder; onDone: () => void }) {
   const { t } = useTranslation()
-  const p = 'adminPages.incoming'
-  const [items, setItems] = useState(order.file!.items)
-  const [current, setCurrent] = useState(0)
-  const [process, setProcess] = useState<'sample' | 'reorder'>('sample')
-  return (
-    <Section title={t(`${p}.transcribe`)} action={<span className="text-xs text-muted-foreground">{t(`${p}.transcribeHint`)}</span>}>
-      <div className="flex flex-wrap gap-1.5">
-        {items.map((name, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => setCurrent(i)}
-            className={cn('rounded-lg border px-3 py-1.5 text-[13px] font-semibold', current === i ? 'border-primary bg-primary-soft text-primary' : 'hover:bg-muted')}
-          >
-            {t(`${p}.item`, { n: i + 1 })}
-            {i === 0 && ` · ${name}`}
-            <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">{t(`${p}.itemState.${current === i ? 'editing' : 'empty'}`)}</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setItems((l) => [...l, `${t(`${p}.item`, { n: l.length + 1 })}`])}
-          className="rounded-lg border border-dashed px-3 py-1.5 text-[13px] font-semibold text-primary hover:bg-muted"
-        >
-          {t(`${p}.addItem`)}
-        </button>
-      </div>
-      {/* 품목을 바꾸면 입력칸을 새로 그린다 (ponytail: 품목별 입력값 보관은 API 연동 때) */}
-      <div key={current} className="space-y-4 pt-2">
-        <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-          <Field label={t(`${p}.fields.productName`)} required><Input className="h-10" defaultValue={current === 0 ? '울 혼방 니트 가디건' : ''} /></Field>
-          <Field label={t(`${p}.fields.category`)} required><Input className="h-10" defaultValue={current === 0 ? '의류 · 니트' : ''} /></Field>
-          <Field label={t(`${p}.fields.dueDate`)} required><Input type="date" className="h-10" defaultValue={current === 0 ? '2026-12-10' : ''} /></Field>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-4">
-          <Field label={t(`${p}.fields.process`)} required>
-            <div className="flex gap-2 pt-1">
-              {(['sample', 'reorder'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={process === v}
-                  onClick={() => setProcess(v)}
-                  className={cn('rounded-full border px-3.5 py-1.5 text-[13px] font-semibold', process === v ? 'border-primary bg-primary-soft text-primary' : 'text-foreground')}
-                >
-                  {t(`${p}.processTypes.${v}`)}
-                </button>
-              ))}
-            </div>
-          </Field>
-          <Field label={t(`${p}.fields.inspection`)}><Input className="h-10" defaultValue={current === 0 ? '보풀, 사이즈 오차 ±1cm' : ''} /></Field>
-          <Field label={t(`${p}.fields.factory`)}><Input className="h-10" defaultValue={t(`${p}.ben`)} /></Field>
-          <Field label={t(`${p}.fields.shipping`)} required><Input className="h-10" defaultValue="해운 · 본사 창고" /></Field>
-        </div>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Field label={t(`${p}.qty`)} required>
-            <QtyTable editable rows={current === 0 ? [{ color: '아이보리', size: 'FREE', qty: 600 }, { color: '그레이', size: 'FREE', qty: 400 }] : [{ color: '', size: '', qty: 0 }]} />
-          </Field>
-          <Field label={t(`${p}.fields.memo`)}>
-            <Textarea rows={6} defaultValue={current === 0 ? '- 원단: 울 30% / 아크릴 70%\n- 단추: 자개 단추 5개\n- 포장: 개별 OPP, 행택 부착\n(파일 시트1 2~6행 내용)' : ''} />
-          </Field>
-        </div>
-      </div>
-    </Section>
-  )
-}
-
-function Detail({ order, onAction }: { order: IncomingOrder; onAction: (a: 'done' | 'info' | 'reject' | 'draft') => void }) {
-  const { t } = useTranslation()
-  const p = 'adminPages.incoming'
-  const c = findCustomer(order.customerId)
-  const prev = adminOrders.filter((o) => o.customerId === order.customerId).length
-  const comingSoon = () => toast(t('common.comingSoon'))
+  const { data: d } = useOrder(order.id, true)
+  // 보완 요청·고객 답변처럼 글이 있는 기록만
+  const talk = d?.history.filter((e) => e.message) ?? []
 
   return (
     <article className={cn(panel, 'overflow-hidden')}>
       <header className="flex flex-wrap items-start justify-between gap-3 p-5">
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <KindBadge kind={order.orderKind} />
-            <SourceBadge kind={order.kind} />
-            {t(`${p}.received`, { at: order.receivedAt })}
-            {order.kind === 'web' && ` · ${order.id}`}
+            <KindBadge kind={order.kind} />
+            {t(`${p}.received`, { at: day(order.createdAt) })}
+            <span title={order.orderCode}>· {shortCode(order.orderCode)}</span>
           </div>
-          <h2 className="text-xl font-extrabold">{order.title}</h2>
-          {c && <p className="text-[13px] text-muted-foreground">{t(`${p}.customerLine`, { customer: c.name, owner: c.owner, balance: c.balance.toLocaleString('ko-KR') })}</p>}
+          <h2 className="text-xl font-extrabold">{order.productName}</h2>
+          <p className="text-[13px] text-muted-foreground">{order.customerName}</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link to={`/admin/customers/${order.customerId}`} />}>{t(`${p}.customerInfo`)}</Button>
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link to={`/admin/orders?customer=${order.customerId}`} />}>{t(`${p}.prevOrders`, { count: prev })}</Button>
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link to={`/admin/customers/${order.accountId}`} />}>
+            {t(`${p}.customerInfo`)}
+          </Button>
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link to={`/admin/orders?customer=${order.accountId}`} />}>
+            {t(`${p}.customerOrders`)}
+          </Button>
         </div>
       </header>
 
-      {order.web && (
+      {d && (
         <>
-          <div className="grid border-t lg:grid-cols-2">
-            <section className="space-y-3 p-5 lg:border-r">
-              <h3 className="text-sm font-bold">{t(`${p}.basic`)}</h3>
-              <dl className="space-y-2.5 text-sm">
-                {(['category', 'dueDate', 'process', 'inspection', 'factory', 'shipping'] as const).map((f) => (
-                  <div key={f} className="flex gap-4">
-                    <dt className="w-24 shrink-0 text-muted-foreground">{t(`${p}.fields.${f}`)}</dt>
-                    <dd>{f === 'process' ? t(`${p}.processTypes.${order.web!.process}`) : order.web![f] || '-'}</dd>
-                  </div>
+          <Section title={t(`${p}.basic`)}>
+            <RequestTab order={d} />
+          </Section>
+          {d.files.length > 0 && (
+            <Section title={t(`${p}.fields.attach`)}>
+              <div className="flex flex-wrap gap-2">
+                {d.files.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => download(fileUrl(d.id, f.id, true))}
+                    className="flex items-center gap-1 rounded-md bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <Download className="size-3.5" /> {f.name}
+                  </button>
                 ))}
-              </dl>
-            </section>
-            <section className="space-y-3 border-t p-5 lg:border-t-0">
-              <h3 className="text-sm font-bold">
-                {t(`${p}.qty`)}{' '}
-                <span className="font-normal text-muted-foreground">
-                  {t(`${p}.qtyTotal`, { count: order.web.quantities.reduce((s, q) => s + q.qty, 0) })}
-                </span>
-              </h3>
-              <QtyTable rows={order.web.quantities} />
-            </section>
-          </div>
-          <Section title={t(`${p}.memoFiles`)}>
-            <p className="rounded-xl bg-muted/60 p-4 text-sm whitespace-pre-line">{order.web.memo || '-'}</p>
-            <div className="flex flex-wrap gap-2">
-              {order.web.files.map((f) => (
-                <button key={f} type="button" onClick={comingSoon} className="rounded-md bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary hover:underline">
-                  {f}
-                </button>
-              ))}
-            </div>
-          </Section>
-          <ConfirmBox title={t(`${p}.confirm`)} done={t(`${p}.complete`)} onAction={onAction} />
-        </>
-      )}
-
-      {order.file && (
-        <>
-          <Section title={t(`${p}.sentFiles`)}>
-            <ul className="space-y-2">
-              {order.file.files.map((f) => (
-                <li key={f.name} className="flex items-center gap-3 rounded-xl border px-4 py-3">
-                  <span className={cn('flex size-10 items-center justify-center rounded-lg text-[11px] font-bold', f.type === 'xlsx' ? 'bg-success-soft text-success' : 'bg-danger-subtle text-destructive')}>
-                    {f.type.toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold">{f.name}</div>
-                    <div className="text-xs text-muted-foreground">{f.size}</div>
-                  </div>
-                  <Button size="sm" onClick={comingSoon}>
-                    <Download /> {t('adminPages.download')}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            <p className="rounded-xl bg-muted/60 px-4 py-3 text-[13px]">
-              <b className="mr-3">{t(`${p}.customerMemo`)}</b>
-              {order.file.memo}
-            </p>
-          </Section>
-          <FileTranscribe order={order} />
-          <ConfirmBox title={t(`${p}.confirmFile`)} done={t(`${p}.completeFile`, { count: order.file.items.length })} draft onAction={onAction} />
+              </div>
+            </Section>
+          )}
+          {talk.length > 0 && (
+            <Section title={t(`${p}.talk`)}>
+              <ul className="space-y-2">
+                {talk.map((e) => (
+                  <li key={e.id} className={cn('rounded-xl px-4 py-3 text-sm', e.action === 'reply' ? 'bg-primary-soft' : 'bg-muted/60')}>
+                    <div className="mb-1 text-xs text-muted-foreground">
+                      {t(`orderDetail.events.${e.action}`, { defaultValue: e.action, step: '' })} · {day(e.createdAt)}
+                    </div>
+                    <p className="whitespace-pre-line">{e.message}</p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+          <ConfirmBox key={d.version} order={d} onDone={onDone} />
         </>
       )}
     </article>
   )
 }
 
-/** 신규 오더 확인: 왼쪽 접수 목록, 오른쪽 선택한 오더 확인·배정 */
+/** 신규 오더 확인: 왼쪽 접수 목록(검토·보완 중), 오른쪽 선택한 오더 확인·배정 */
 export default function IncomingOrders() {
   const { t } = useTranslation()
-  const p = 'adminPages.incoming'
-  // TODO(API): 신규 오더 목록·확인 처리 API. 지금은 화면 안에서만 바뀐다
-  const [list, setList] = useState(incomingOrders)
+  const pending = useOrders({ status: 'pending' }, true).data?.items ?? []
+  const needsInfo = useOrders({ status: 'needs_info' }, true).data?.items ?? []
   const [tab, setTab] = useState<Tab>('waiting')
   const [kind, setKind] = useState<KindTab>('all')
-  const ofKind = list.filter((o) => kind === 'all' || o.orderKind === kind)
-  const rows = ofKind.filter((o) => matches(o, tab))
-  const [selectedId, setSelectedId] = useState(rows[0]?.id)
+  const ofKind = (l: ApiOrder[]) => (kind === 'all' ? l : l.filter((o) => o.kind === kind))
+  const rows = ofKind(tab === 'waiting' ? pending : needsInfo)
+  const [selectedId, setSelectedId] = useState<string>()
   const selected = rows.find((o) => o.id === selectedId) ?? rows[0]
+  const all = [...pending, ...needsInfo]
 
-  const tabs = (['waiting', 'web', 'file', 'info_requested', 'done'] as const).map((v) => ({
-    value: v,
-    label: t(`${p}.tabs.${v}`),
-    count: v === 'done' ? incomingDoneCount : ofKind.filter((o) => matches(o, v)).length,
-  }))
-
-  const act = (o: IncomingOrder) => (a: 'done' | 'info' | 'reject' | 'draft') => {
-    if (a === 'draft') return toast.success(t('adminPages.draftSaved'))
-    if (a === 'info') {
-      setList((l) => l.map((x) => (x.id === o.id ? { ...x, state: 'info_requested' } : x)))
-      return toast.success(t(`${p}.infoToast`))
-    }
-    setList((l) => l.filter((x) => x.id !== o.id))
-    toast.success(t(a === 'done' ? `${p}.doneToast` : `${p}.rejectToast`))
-  }
+  const tabs = [
+    { value: 'waiting' as const, label: t(`${p}.tabs.waiting`), count: ofKind(pending).length },
+    { value: 'info_requested' as const, label: t(`${p}.tabs.info_requested`), count: ofKind(needsInfo).length },
+  ]
 
   return (
     <div>
@@ -361,56 +211,52 @@ export default function IncomingOrders() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {/* 시안: 종류는 남색 채움 칩, 상태는 파란 둥근 칩 */}
         <FilterChips
-          options={(['all', ...ORDER_KINDS] as const).map((k) => ({ value: k, label: t(`adminPages.orders.kinds.${k}`), count: list.filter((o) => k === 'all' || o.orderKind === k).length }))}
+          options={(['all', ...ORDER_KINDS] as const).map((k) => ({
+            value: k,
+            label: t(`adminPages.orders.kinds.${k}`),
+            count: all.filter((o) => k === 'all' || o.kind === k).length,
+          }))}
           value={kind}
           onChange={setKind}
         />
         <StatusChips options={tabs} value={tab} onChange={setTab} />
       </div>
 
-      {tab === 'done' ? (
-        <p className={cn(panel, 'py-16 text-center text-sm text-muted-foreground')}>
-          {t(`${p}.doneHint`, { count: incomingDoneCount })}{' '}
-          <Link to="/admin/orders" className="font-semibold text-primary hover:underline">→</Link>
-        </p>
-      ) : rows.length === 0 ? (
+      {rows.length === 0 ? (
         <p className={cn(panel, 'py-16 text-center text-sm text-muted-foreground')}>{t(`${p}.empty`)}</p>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
           <ul className="space-y-2.5">
-            {rows.map((o) => (
-              <li key={o.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(o.id)}
-                  className={cn(
-                    panel,
-                    'w-full space-y-2 p-4 text-left transition-shadow hover:shadow-md',
-                    selected?.id === o.id && (o.kind === 'file' ? 'bg-success-soft/30 ring-2 ring-success' : 'ring-2 ring-primary'),
-                    o.state === 'info_requested' && 'opacity-80',
-                  )}
-                >
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="flex gap-1">
-                      <KindBadge kind={o.orderKind} />
-                      <SourceBadge kind={o.kind} />
-                    </span>
-                    {o.receivedAt}
-                  </div>
-                  <div className="truncate font-bold">{o.title}</div>
-                  <div className="truncate text-[13px] text-muted-foreground">{o.summary}</div>
-                  <div className="flex items-center justify-between pt-1 text-xs">
-                    <span className="text-muted-foreground">{o.hint}</span>
-                    <span className={cn('flex items-center gap-1.5 font-semibold', STATE_DOT[o.state].split(' ')[1])}>
-                      <span className={cn('size-1.5 rounded-full', STATE_DOT[o.state].split(' ')[0])} />
-                      {t(`${p}.states.${o.state}`)}
-                    </span>
-                  </div>
-                </button>
-              </li>
-            ))}
+            {rows.map((o) => {
+              const qty = totalQty(o)
+              return (
+                <li key={o.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(o.id)}
+                    className={cn(panel, 'w-full space-y-2 p-4 text-left transition-shadow hover:shadow-md', selected?.id === o.id && 'ring-2 ring-primary')}
+                  >
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <KindBadge kind={o.kind} />
+                      {day(o.createdAt)}
+                    </div>
+                    <div className="truncate font-bold">{o.productName}</div>
+                    <div className="truncate text-[13px] text-muted-foreground">
+                      {[o.customerName, qty && t(`${p}.qtyTotal`, { count: num(qty) })].filter(Boolean).join(' · ')}
+                    </div>
+                    <div className="flex items-center justify-between pt-1 text-xs">
+                      <span className="text-muted-foreground">{o.details.dueDate && t(`${p}.due`, { date: day(o.details.dueDate) })}</span>
+                      <span className={cn('flex items-center gap-1.5 font-semibold', o.status === 'needs_info' ? 'text-violet-600' : 'text-destructive')}>
+                        <span className={cn('size-1.5 rounded-full', o.status === 'needs_info' ? 'bg-violet-500' : 'bg-destructive')} />
+                        {t(`${p}.states.${o.status === 'needs_info' ? 'info_requested' : 'unchecked'}`)}
+                      </span>
+                    </div>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
-          {selected ? <Detail key={selected.id} order={selected} onAction={act(selected)} /> : <p>{t(`${p}.pick`)}</p>}
+          {selected && <Detail key={selected.id} order={selected} onDone={() => setSelectedId(undefined)} />}
         </div>
       )}
     </div>

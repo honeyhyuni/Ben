@@ -1,22 +1,27 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KindTabs, type KindTab } from '@/components/order/kind-tabs'
+import { useOrders, type ApiOrder } from '@/lib/orders'
 import { cn } from '@/lib/utils'
-import { tasks } from '@/mocks/tasks'
 import { TaskCard } from './task-card'
 
 const TABS = ['active', 'done', 'all'] as const
 type Tab = (typeof TABS)[number]
 
+const finished = (o: ApiOrder) => o.status === 'completed' || o.status === 'rejected'
+
 export default function Tasks() {
   const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>('active')
   const [kind, setKind] = useState<KindTab>('all')
-  const ofKind = kind === 'all' ? tasks : tasks.filter((x) => x.kind === kind)
+  // ponytail: 최근 100건만. 넘으면 페이지 넘김을 붙인다
+  const { data } = useOrders({})
+  const orders = data?.items ?? []
+  const ofKind = kind === 'all' ? orders : orders.filter((x) => x.kind === kind)
 
-  const activeCount = ofKind.filter((x) => x.stage !== 'completed').length
+  const activeCount = ofKind.filter((x) => !finished(x)).length
   const rows =
-    tab === 'all' ? ofKind : ofKind.filter((x) => (tab === 'done' ? x.stage === 'completed' : x.stage !== 'completed'))
+    tab === 'all' ? ofKind : ofKind.filter((x) => (tab === 'done') === finished(x))
 
   return (
     <div className="space-y-4">
@@ -53,8 +58,8 @@ export default function Tasks() {
         <p className="rounded-2xl bg-card py-16 text-center text-sm text-muted-foreground ring-1 ring-border">{t('tasks.empty')}</p>
       ) : (
         <div className="space-y-4">
-          {rows.map((task) => (
-            <TaskCard key={task.id} task={task} />
+          {rows.map((o) => (
+            <TaskCard key={o.id} order={o} />
           ))}
         </div>
       )}

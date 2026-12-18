@@ -10,10 +10,12 @@ import { Field } from '@/components/form/field'
 import { Section } from './form-parts'
 import type { NewOrderForm } from './schema'
 
-const ACCEPT = 'image/*,.pdf,.xls,.xlsx,.csv'
-const ALLOWED = /\.(png|jpe?g|gif|webp|heic|bmp|pdf|xlsx?|csv)$/i
-// ponytail: 파일당 20MB는 임시값. BE 업로드 제한과 맞춘다
-const MAX_SIZE = 20 * 1024 * 1024
+// BE 주문 첨부: PDF·JPG·PNG·WebP, 파일당 10MB, 오더당 10개
+const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp'
+const ALLOWED = /\.(png|jpe?g|webp|pdf)$/i
+// BE 오더 첨부 제한: 파일당 10MB, 오더당 10개
+const MAX_SIZE = 10 * 1024 * 1024
+const MAX_FILES = 10
 
 /** 허용 형식과 크기를 통과한 파일만 돌려주고, 나머지는 알림으로 안내 */
 function pickValid(list: FileList | null): File[] {
@@ -83,7 +85,11 @@ export function SpecSection() {
         control={control}
         name="files"
         render={({ field }) => {
-          const add = (list: FileList | null) => field.onChange([...field.value, ...pickValid(list)])
+          const add = (list: FileList | null) => {
+            const next = [...field.value, ...pickValid(list)]
+            if (next.length > MAX_FILES) toast.error(i18n.t('validation.filesMax'))
+            field.onChange(next.slice(0, MAX_FILES))
+          }
           return (
             <Field label={t('newOrder.fields.files')} required error={errors.files?.message}>
               <label

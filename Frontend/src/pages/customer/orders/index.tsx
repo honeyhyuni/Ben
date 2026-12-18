@@ -1,24 +1,21 @@
-import { ArrowLeft, Clock, PencilLine, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Clock, RefreshCw } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { OrderProgress } from '@/components/order/order-progress'
 import { OrderStatusBadge } from '@/components/order/order-status-badge'
-import { ORDER_STEPS } from '@/components/order/steps'
+import { KIND_BADGE } from '@/components/order/steps'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { num } from '@/lib/format'
+import { day, num } from '@/lib/format'
+import { badgeOf, isDelayed, shortCode, totalQty, useOrder, useOrderActions, type OrderDetail } from '@/lib/orders'
 import { cn } from '@/lib/utils'
-import { findFactory } from '@/mocks/factories'
-import { findOrder, type OrderDetail } from '@/mocks/orders'
-import { products } from '@/mocks/products'
-import { DialogForm } from '../my-info/info-parts'
-import { useReorder } from '../products/reorder'
-import { DocsTab, ImagesTab, PaymentTab, ProgressTab, RequestTab } from './tabs'
+import type { ReorderState } from '../products/reorder'
+import { FilesTab, PaymentTab, ProgressTab, RequestTab } from './tabs'
 
-const ORDER_TABS = ['progress', 'request', 'images', 'docs', 'payment'] as const
+const ORDER_TABS = ['progress', 'request', 'files', 'payment'] as const
 type Tab = (typeof ORDER_TABS)[number]
 
 const box = 'rounded-2xl bg-card ring-1 ring-border'
@@ -37,30 +34,51 @@ function BackLink() {
   )
 }
 
-/** 견적 전 요청 수정: 폼을 다시 채우지 않고 담당자에게 변경 내용을 보낸다 */
-function EditRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/** BEN이 보완·검품 확인을 요청했을 때 고객 답변 (POST /reply) */
+function ReplyBox({ order, title, message }: { order: OrderDetail; title: string; message?: string | null }) {
   const { t } = useTranslation()
-  const submit = (e: FormEvent<HTMLFormElement>) => {
+  const { reply } = useOrderActions()
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (!String(new FormData(e.currentTarget).get('change') ?? '').trim()) return
-    // TODO(API): 요청 수정 API
-    onOpenChange(false)
-    toast.success(t('orderDetail.editSent'))
+    const form = e.currentTarget
+    const text = String(new FormData(form).get('reply') ?? '').trim()
+    if (!text) return
+    setBusy(true)
+    const ok = await reply(order, text)
+    setBusy(false)
+    if (!ok) return
+    form.reset()
+    toast.success(t('orderDetail.replied'))
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogForm title={t('orderDetail.editRequest')} description={t('orderDetail.editDescription')} onSubmit={submit} submitLabel={t('orderDetail.editSubmit')}>
-          <Textarea name="change" rows={6} required placeholder={t('orderDetail.editPlaceholder')} aria-label={t('orderDetail.editRequest')} />
-        </DialogForm>
-      </DialogContent>
-    </Dialog>
+    <form onSubmit={submit} className="space-y-2.5 rounded-xl bg-warning-subtle p-4">
+      <div className="text-sm font-bold">{title}</div>
+      {message && <p className="text-[13px] whitespace-pre-line">{message}</p>}
+      <Textarea name="reply" rows={3} required maxLength={500} className="bg-card" placeholder={t('orderDetail.replyPlaceholder')} aria-label={title} />
+      <div className="flex justify-end">
+        <Button type="submit" disabled={busy}>
+          {t('orderDetail.replySubmit')}
+        </Button>
+      </div>
+    </form>
   )
 }
 
 function StageCard({ order }: { order: OrderDetail }) {
   const { t } = useTranslation()
-  if (order.step === null) {
+  const lastMessage = (action: string) => order.history.findLast((e) => e.action === action)?.message
+
+  if (order.status === 'rejected') {
+    return (
+      <section className={cn(box, 'space-y-2 p-5')}>
+        <div className="text-[15px] font-bold text-destructive">{t('orderDetail.rejectedTitle')}</div>
+        {lastMessage('reject') && <p className="rounded-lg bg-danger-subtle px-3 py-2.5 text-[13px] whitespace-pre-line">{lastMessage('reject')}</p>}
+      </section>
+    )
+  }
+
+  if (order.status === 'pending' || order.status === 'needs_info') {
     return (
       <section className={cn(box, 'space-y-3 p-5')}>
         <div className="flex items-center gap-3.5 rounded-xl bg-accent px-4 py-4">
@@ -72,37 +90,36 @@ function StageCard({ order }: { order: OrderDetail }) {
             <div className="mt-0.5 text-xs text-muted-foreground">{t('tasks.reviewing.description')}</div>
           </div>
         </div>
-        {order.replyDays && (
-          <div className="text-[13px]">
-            <span className="text-muted-foreground">{t('tasks.reviewing.eta')}</span>{' '}
-            <b className="font-semibold">{t('tasks.reviewing.etaValue', { days: order.replyDays })}</b>
-          </div>
-        )}
+        {order.status === 'needs_info' && <ReplyBox order={order} title={t('orderDetail.needsInfoTitle')} message={lastMessage('request_info')} />}
       </section>
     )
   }
 
-  const done = order.step >= ORDER_STEPS.length
-  const title = done ? t('tasks.stage.completed') : t(`tasks.stage.${ORDER_STEPS[order.step]}`)
-  const latestNote = order.delayed ? order.events[0]?.note : undefined
-
+  const done = order.status === 'completed'
+  const delayed = isDelayed(order)
   return (
     <section className={cn(box, 'space-y-4 p-5')}>
-      <div className={cn('text-[15px] font-bold', order.delayed ? 'text-destructive' : 'text-primary')}>{title}</div>
-      <div className="overflow-x-auto pb-1">
-        <OrderProgress current={order.step} delayed={order.delayed} size="lg" />
+      <div className={cn('text-[15px] font-bold', delayed ? 'text-destructive' : 'text-primary')}>
+        {t(done ? 'tasks.stage.completed' : `tasks.stage.${order.stage}`)}
       </div>
-      {latestNote && <p className="rounded-lg bg-danger-subtle px-3 py-2.5 text-[13px]">{latestNote}</p>}
+      <div className="overflow-x-auto pb-1">
+        <OrderProgress kind={order.kind} current={done ? order.steps.length : order.step} delayed={delayed} size="lg" />
+      </div>
+      {order.shipDate && !done && (
+        <div className="text-[13px]">
+          <span className="text-muted-foreground">{t('orderDetail.shipDate')}</span> <b className="font-semibold tabular-nums">{day(order.shipDate)}</b>
+        </div>
+      )}
+      {order.qcRequested && <ReplyBox order={order} title={t('orderDetail.qcPendingTitle')} message={lastMessage('request_qc')} />}
     </section>
   )
 }
 
 export default function OrderDetailPage() {
   const { t } = useTranslation()
-  const order = findOrder(useParams().id)
+  const navigate = useNavigate()
+  const { data: order, isPending } = useOrder(useParams().id)
   const [params, setParams] = useSearchParams()
-  const reorder = useReorder()
-  const [editOpen, setEditOpen] = useState(params.get('edit') === '1')
 
   const raw = params.get('tab')
   const tab: Tab = ORDER_TABS.includes(raw as Tab) ? (raw as Tab) : 'progress'
@@ -112,14 +129,18 @@ export default function OrderDetailPage() {
     return (
       <div className="space-y-5">
         <BackLink />
-        <p className={cn(box, 'py-16 text-center text-sm text-muted-foreground')}>{t('orderDetail.notFound')}</p>
+        {!isPending && <p className={cn(box, 'py-16 text-center text-sm text-muted-foreground')}>{t('orderDetail.notFound')}</p>}
       </div>
     )
   }
 
-  const factory = order.factoryId ? findFactory(order.factoryId) : undefined
-  const product = products.find((p) => p.id === order.productId)
-  const editable = order.step === null
+  const d = order.details
+  // 사입은 제목이 "사입 주문"으로 고정이라 결제한 품번을 보여준다
+  const title = order.purchase ? [...new Set(order.purchase.items.map((i) => i.snapshot.productNumber))].join(', ') : order.productName
+  const qty = order.purchase ? order.purchase.items.reduce((s, i) => s + i.quantity, 0) : totalQty(order)
+  const source = d.supplier ?? d.factory
+  // ponytail: 이름만 넘긴다. 제작상품 API 연동 때 oemProductId도 넘겨 이력을 잇는다
+  const reorder = () => navigate('/orders/new/production', { state: { reorder: { productName: order.productName, factoryId: '' } satisfies ReorderState } })
 
   return (
     <div className="space-y-5">
@@ -127,56 +148,32 @@ export default function OrderDetailPage() {
       <BackLink />
 
       <section className={cn(box, 'flex flex-col gap-4 p-5 sm:flex-row lg:p-6')}>
-        <div className="flex size-20 shrink-0 items-center justify-center rounded-xl bg-muted text-[10px] text-subtle-foreground">
-          {t('tasks.productImage')}
-        </div>
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted-foreground tabular-nums">{order.id}</span>
-            <OrderStatusBadge status={order.status} />
-          </div>
-          <h2 className="text-xl font-extrabold">
-            {product ? (
-              <Link to={`/products/${product.id}`} className="hover:underline">
-                {order.productName}
-              </Link>
-            ) : (
-              order.productName
-            )}
-          </h2>
-          <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
-            {factory ? (
-              <Link to={`/factories/${factory.id}`} className="font-semibold text-primary hover:underline">
-                {factory.name}
-              </Link>
-            ) : (
-              <span>{t('order.unassignedFactory')}</span>
-            )}
-            <span aria-hidden className="h-3 w-px bg-border" />
-            <span className="tabular-nums">{t('units.pcs', { qty: num(order.quantity) })}</span>
-            <span aria-hidden className="h-3 w-px bg-border" />
-            <span className="tabular-nums">
-              {order.dueDate
-                ? t('tasks.due', { date: order.dueDate })
-                : t('tasks.requestedArrival', { date: order.request.requestedArrival })}
+            <span className="text-sm text-muted-foreground tabular-nums" title={order.orderCode}>
+              {shortCode(order.orderCode)}
             </span>
+            <Badge variant={KIND_BADGE[order.kind]}>{t(`order.kinds.${order.kind}`)}</Badge>
+            <OrderStatusBadge status={badgeOf(order)} />
           </div>
-          <div className="text-[13px] text-muted-foreground">
-            {t('tasks.received', { date: order.receivedAt })} · {t('orderDetail.manager', { name: order.manager })}
+          <h2 className="text-xl font-extrabold break-keep">{title}</h2>
+          <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
+            {[source, qty !== undefined && t('units.pcs', { qty: num(qty) }), d.dueDate && t('tasks.requestedArrival', { date: day(d.dueDate) })]
+              .filter(Boolean)
+              .map((v, i) => (
+                <span key={i} className="flex items-center gap-x-2 tabular-nums">
+                  {i > 0 && <span aria-hidden className="h-3 w-px bg-border" />}
+                  {v}
+                </span>
+              ))}
           </div>
+          <div className="text-[13px] text-muted-foreground">{t('tasks.received', { date: day(order.createdAt) })}</div>
         </div>
-        <div className="flex gap-2 sm:flex-col">
-          {editable && (
-            <Button variant="outline" className="h-9 flex-1" onClick={() => setEditOpen(true)}>
-              <PencilLine /> {t('orderDetail.editRequest')}
-            </Button>
-          )}
-          {product && !editable && (
-            <Button className="h-9 flex-1" onClick={() => reorder(product)}>
-              <RefreshCw /> {t('products.reorder')}
-            </Button>
-          )}
-        </div>
+        {order.kind === 'production' && order.status === 'completed' && (
+          <Button className="h-9 sm:self-start" onClick={reorder}>
+            <RefreshCw /> {t('products.reorder')}
+          </Button>
+        )}
       </section>
 
       <StageCard order={order} />
@@ -200,13 +197,10 @@ export default function OrderDetailPage() {
       </div>
       <div role="tabpanel">
         {tab === 'progress' && <ProgressTab order={order} />}
-        {tab === 'request' && <RequestTab order={order} onEdit={editable ? () => setEditOpen(true) : undefined} />}
-        {tab === 'images' && <ImagesTab order={order} />}
-        {tab === 'docs' && <DocsTab order={order} />}
+        {tab === 'request' && <RequestTab order={order} />}
+        {tab === 'files' && <FilesTab order={order} />}
         {tab === 'payment' && <PaymentTab order={order} />}
       </div>
-
-      <EditRequestDialog open={editOpen} onOpenChange={setEditOpen} />
     </div>
   )
 }

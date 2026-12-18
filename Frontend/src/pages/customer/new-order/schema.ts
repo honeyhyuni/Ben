@@ -22,7 +22,7 @@ export const newOrderSchema = z.object({
   internalCode: z.string(),
 
   // 2. 제품 사양
-  files: z.array(z.instanceof(File)).min(1, 'validation.files'),
+  files: z.array(z.instanceof(File)).min(1, 'validation.files').max(10, 'validation.filesMax'),
   memo: z.string(),
 
   // 3. 수량

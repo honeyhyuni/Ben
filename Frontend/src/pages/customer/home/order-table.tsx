@@ -6,10 +6,12 @@ import { KindBadge } from '@/components/order/kind-badge'
 import { KindTabs, type KindTab } from '@/components/order/kind-tabs'
 import { OrderProgress } from '@/components/order/order-progress'
 import { OrderStatusBadge } from '@/components/order/order-status-badge'
-import { ORDER_KINDS, progressOf } from '@/components/order/steps'
+import { ORDER_KINDS } from '@/components/order/steps'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { day, num } from '@/lib/format'
+import { shortCode } from '@/lib/orders'
 import { cn } from '@/lib/utils'
-import type { Order, OrderFilter } from '@/mocks/customer-home'
+import type { HomeFilter, HomeOrder } from './data'
 
 const COLS = 'grid grid-cols-[170px_minmax(0,1fr)_130px_90px_80px_20px] items-center gap-4'
 
@@ -25,15 +27,18 @@ export function RateBar({ value }: { value: number }) {
   )
 }
 
+/** 승인 전(검토·보완)이면 단계 대신 안내 문구 */
+const reviewing = (o: HomeOrder) => o.workflowStatus !== 'active'
+
 /** 진행 중 오더: 종류 탭 + (종류를 고르면) 상태 칩 */
-export function OrderTable({ orders }: { orders: Order[] }) {
+export function OrderTable({ orders }: { orders: HomeOrder[] }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [kind, setKind] = useState<KindTab>('all')
-  const [filter, setFilter] = useState<OrderFilter | 'all'>('all')
+  const [filter, setFilter] = useState<HomeFilter | 'all'>('all')
   const ofKind = kind === 'all' ? orders : orders.filter((o) => o.kind === kind)
   const rows = filter === 'all' ? ofKind : ofKind.filter((o) => o.filters.includes(filter))
-  const filters: OrderFilter[] = [kind === 'logistics' ? 'inbound_pending' : 'quote_pending', 'needs_check', 'in_progress', 'shipping']
+  const filters: HomeFilter[] = [kind === 'logistics' ? 'inbound_pending' : 'quote_pending', 'needs_check', 'in_progress', 'shipping']
   const chips = [
     { key: 'all' as const, count: ofKind.length },
     ...filters.map((f) => ({ key: f, count: ofKind.filter((o) => o.filters.includes(f)).length })),
@@ -97,21 +102,23 @@ export function OrderTable({ orders }: { orders: Order[] }) {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   {kind === 'all' && <KindBadge kind={o.kind} />}
-                  {o.id}
+                  <span title={o.orderCode}>{shortCode(o.orderCode)}</span>
                 </div>
                 <div className="truncate text-sm font-bold">{o.name}</div>
-                <div className="text-xs text-muted-foreground">{o.step === null ? t('order.unassignedFactory') : o.meta}</div>
+                <div className="text-xs text-muted-foreground">
+                  {[o.factory, o.quantity && t('units.pcs', { qty: num(o.quantity) })].filter(Boolean).join(' · ')}
+                </div>
               </div>
 
-              {o.step === null ? (
-                <span className="text-[13px] text-muted-foreground">{t('order.quoteReviewing', { days: o.replyDays })}</span>
+              {reviewing(o) ? (
+                <span className="text-[13px] text-muted-foreground">{t('order.quoteReviewing')}</span>
               ) : (
                 <OrderProgress kind={o.kind} current={o.step} delayed={o.delayed} />
               )}
-              {o.step === null ? <span className="text-subtle-foreground">-</span> : <RateBar value={progressOf(o.kind, o.step)} />}
+              {reviewing(o) ? <span className="text-subtle-foreground">-</span> : <RateBar value={o.progress} />}
 
               <span className={cn('text-[13px] tabular-nums', o.delayed && 'font-semibold text-destructive')}>
-                {o.dueDate ?? t('common.tbd')}
+                {o.dueDate ? day(o.dueDate) : t('common.tbd')}
               </span>
               <OrderStatusBadge status={o.status} />
               <ChevronRight className="size-4 text-subtle-foreground" />

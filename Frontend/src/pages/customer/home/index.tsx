@@ -3,8 +3,8 @@ import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useMe } from '@/lib/me'
-import { orders, todos } from '@/mocks/customer-home'
 import { BulkUploadDialog } from './bulk-upload-dialog'
+import { useDashboard } from './data'
 import { DepositCard } from './deposit-card'
 import { FactoryCard } from './factory-card'
 import { NoticeCard } from './notice-card'
@@ -15,6 +15,8 @@ export default function CustomerHome() {
   const { t } = useTranslation()
   const { data: me } = useMe()
   const [bulkOpen, setBulkOpen] = useState(false)
+  const { data } = useDashboard()
+  const todos = data?.todos ?? []
 
   return (
     <div className="space-y-4">
@@ -40,7 +42,7 @@ export default function CustomerHome() {
         <DepositCard />
       </div>
 
-      <OrderTable orders={orders} />
+      <OrderTable orders={data?.orders ?? []} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <NoticeCard />

@@ -1,5 +1,5 @@
 import { ChevronRight, ImageIcon, Search, ShoppingCart } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -14,7 +14,7 @@ import { yuan } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ProductTabs } from '../products/tabs'
 import { Choose } from './choose'
-import { MARKET_NAMES, MARKETS, marketLabel, useCart, useCartActions, useSourcingItems, variantOf, type CartEntry, type Market, type SourcingItem } from './data'
+import { MARKET_NAMES, MARKETS, marketLabel, optionText, useCart, useCartActions, useSourcingItems, variantOf, type CartEntry, type Market, type SourcingItem } from './data'
 
 const NEW_DAYS = 7
 const isNew = (i: SourcingItem) => Date.now() - new Date(i.createdAt).getTime() < NEW_DAYS * 86_400_000
@@ -33,14 +33,18 @@ function ItemRow({ item, entry }: { item: SourcingItem; entry?: CartEntry }) {
   const cartActions = useCartActions()
   const [color, setColor] = useState(item.colors.length === 1 ? item.colors[0].name : '')
   const [size, setSize] = useState(item.sizes.length === 1 ? item.sizes[0] : '')
+  // 추가 옵션(재질·용량 등). 값이 하나뿐이면 미리 고른다
+  const [options, setOptions] = useState<Record<string, string>>(() => Object.fromEntries(item.optionGroups.filter((g) => g.values.length === 1).map((g) => [g.name, g.values[0]])))
   const [qty, setQty] = useState(0)
   const [busy, setBusy] = useState(false)
-  const variant = color && size ? variantOf(item, color, size) : undefined
+  const picked = !!color && !!size && item.optionGroups.every((g) => options[g.name])
+  const variant = picked ? variantOf(item, color, size, options) : undefined
   // 시안: 담긴 상품이거나 고를 걸 다 고르면 채운 버튼, 아니면 흰 버튼
   const filled = !!entry || (!!variant && qty > 0)
 
   // 같은 컬러·사이즈가 이미 담겨 있으면 수량을 더한다 (BE는 수량을 덮어쓰므로 합친 값을 보낸다)
   const add = async () => {
+    if (item.soldOut) return toast.error(t('sourcing.errors.PRODUCT_UNAVAILABLE'))
     if (!variant || qty <= 0) return toast.error(t('sourcing.pick'))
     const prior = entry?.lines.find((l) => l.variantId === variant.id)
     setBusy(true)
@@ -68,12 +72,14 @@ function ItemRow({ item, entry }: { item: SourcingItem; entry?: CartEntry }) {
         <div className="min-w-0 space-y-2">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold">{item.code}</h2>
+            {item.name && <span className="truncate text-sm text-muted-foreground">{item.name}</span>}
             {isNew(item) && <Badge variant="danger">{t('sourcing.newBadge')}</Badge>}
+            {item.soldOut && <Badge variant="secondary">{t('sourcing.soldOut')}</Badge>}
           </div>
           <div className="text-xl font-extrabold text-primary tabular-nums">{yuan(item.price)}</div>
           <dl className="grid grid-cols-[56px_1fr] gap-x-3 gap-y-1.5 text-[13px]">
             <dt className="text-muted-foreground">{t('sourcing.market')}</dt>
-            <dd className="font-semibold">{marketLabel(t, item.market)} · {item.shop}</dd>
+            <dd className="font-semibold">{item.source === 'market' ? `${marketLabel(t, item.market)} · ${item.shop}` : t(`sourcing.sources.${item.source}`)}</dd>
             <dt className="text-muted-foreground">{t('sourcing.size')}</dt>
             <dd>{item.sizes.join(' · ')}</dd>
             <dt className="text-muted-foreground">{t('sourcing.color')}</dt>
@@ -82,10 +88,16 @@ function ItemRow({ item, entry }: { item: SourcingItem; entry?: CartEntry }) {
                 <span key={c.name} className="flex items-center gap-1 text-muted-foreground"><Swatch hex={c.hex} />{c.name}</span>
               ))}
             </dd>
+            {item.optionGroups.map((g) => (
+              <Fragment key={g.name}>
+                <dt className="truncate text-muted-foreground">{g.name}</dt>
+                <dd>{g.values.join(' · ')}</dd>
+              </Fragment>
+            ))}
           </dl>
-          {(item.moq > 1 || item.lead || item.memo) && (
+          {(item.moq > 1 || item.lead || item.memo || item.boxQuantity) && (
             <p className="text-xs text-muted-foreground">
-              {[item.moq > 1 && `MOQ ${item.moq}`, item.lead && t('sourcing.lead', { lead: item.lead }), item.memo].filter(Boolean).join(' · ')}
+              {[item.boxQuantity && t('sourcing.perBox', { count: item.boxQuantity }), item.moq > 1 && `MOQ ${item.moq}`, item.lead && t('sourcing.lead', { lead: item.lead }), item.memo].filter(Boolean).join(' · ')}
             </p>
           )}
         </div>
@@ -97,15 +109,22 @@ function ItemRow({ item, entry }: { item: SourcingItem; entry?: CartEntry }) {
           <Choose label={t('sourcing.size')} value={size} options={item.sizes} onChange={setSize} />
           <Stepper value={qty} onChange={setQty} label={t('sourcing.qty')} min={0} />
         </div>
-        <Button variant={filled ? 'default' : 'outline'} className={cn('h-11 w-full font-bold', !filled && 'text-primary')} disabled={busy} onClick={add}>
-          {t('sourcing.addToCart')}
+        {item.optionGroups.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {item.optionGroups.map((g) => (
+              <Choose key={g.name} label={g.name} value={options[g.name] ?? ''} options={g.values} onChange={(v) => setOptions((o) => ({ ...o, [g.name]: v }))} />
+            ))}
+          </div>
+        )}
+        <Button variant={filled ? 'default' : 'outline'} className={cn('h-11 w-full font-bold', !filled && 'text-primary')} disabled={busy || item.soldOut} onClick={add}>
+          {t(item.soldOut ? 'sourcing.soldOut' : 'sourcing.addToCart')}
         </Button>
         {!!entry?.lines.length && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-muted-foreground">{t('sourcing.inCart')}</span>
             {entry.lines.map((l) => (
               <span key={l.id} className="rounded-md bg-primary-soft px-2 py-1 font-semibold text-primary tabular-nums">
-                {l.color}/{l.size} {l.qty}
+                {[l.color, l.size, optionText(l.options)].filter(Boolean).join('/')} {l.qty}
               </span>
             ))}
           </div>

@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { num, yuan } from '@/lib/format'
 import { cn, uuid } from '@/lib/utils'
 import { getJson, postJson } from '@/lib/api'
-import { CART_KEY, cents, fromCents, marketLabel, useCart, useCartActions, useSourcingError, useSourcingItems, variantOf, type CartEntry, type CartLine, type SourcingItem } from './data'
+import { CART_KEY, cents, fromCents, marketLabel, optionText, useCart, useCartActions, useSourcingError, useSourcingItems, variantOf, type CartEntry, type CartLine, type SourcingItem } from './data'
 
 const box = 'rounded-2xl bg-card ring-1 ring-border'
 
@@ -37,7 +37,7 @@ function EntryCard({ entry, item, isChecked, setChecked }: {
   const setQty = (l: CartLine, v: number) => cart.run(cart.put(l.variantId, v, entry.note))
   // 컬러·사이즈를 바꾸면 그 조합으로 옮긴다. 이미 담긴 조합이면 수량을 합친다
   const move = (l: CartLine, color: string, size: string) => {
-    const target = variantOf(item, color, size)
+    const target = variantOf(item, color, size, l.options)
     if (!target || target.id === l.variantId) return
     const same = entry.lines.find((x) => x.variantId === target.id)
     cart.run(cart.put(target.id, (same?.qty ?? 0) + l.qty, entry.note), cart.remove(l.id))
@@ -85,7 +85,10 @@ function EntryCard({ entry, item, isChecked, setChecked }: {
           <div key={l.id} className="grid grid-cols-[28px_1fr_1fr] items-center gap-3 border-t border-divider px-4 py-2.5 sm:grid-cols-[28px_1fr_1fr_128px_88px_24px]">
             <Check checked={isChecked(l.id)} onChange={(v) => setChecked([l.id], v)} label={`${l.color} ${l.size}`} />
             <Choose label={t('sourcing.color')} value={l.color} options={item.colors.map((c) => c.name)} onChange={(v) => move(l, v, l.size)} swatch={hexOf} />
-            <Choose label={t('sourcing.size')} value={l.size} options={item.sizes} onChange={(v) => move(l, l.color, v)} />
+            <div className="min-w-0">
+              <Choose label={t('sourcing.size')} value={l.size} options={item.sizes} onChange={(v) => move(l, l.color, v)} />
+              {optionText(l.options) && <div className="mt-1 truncate text-xs text-muted-foreground">{optionText(l.options)}</div>}
+            </div>
             <div className="col-start-2 sm:col-start-auto">
               <Stepper value={l.qty} onChange={(v) => setQty(l, v)} label={t('sourcing.qty')} />
             </div>

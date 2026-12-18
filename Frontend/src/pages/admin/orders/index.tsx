@@ -1,4 +1,4 @@
-import { ChevronDown, Search } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
@@ -6,60 +6,72 @@ import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { FilterChips } from '@/components/filter-chips'
 import { KindBadge } from '@/components/order/kind-badge'
-import { KIND_STEPS, ORDER_KINDS, progressOf, type OrderKind } from '@/components/order/steps'
+import { ORDER_KINDS, type OrderKind } from '@/components/order/steps'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { day, num } from '@/lib/format'
+import { badgeOf, shortCode, totalQty, useOrderActions, useOrders, type ApiOrder } from '@/lib/orders'
 import { cn } from '@/lib/utils'
-import { findFactory } from '@/mocks/factories'
-import { adminOrders, customers, kindStep, managers, type AdminOrder } from '@/mocks/admin'
+import { useCustomerList, useManagers } from '../customers/data'
 import { panel, td, th } from '../styles'
 import { PageHead, Pick, StatusChips, StepBar } from '../ui'
+import { canRevert, useRejectRestore, useRevert } from './revert'
 
-type Filter = 'all' | 'waiting' | 'needs_check' | 'normal' | 'shipping' | 'delayed'
-const FILTERS: Filter[] = ['all', 'waiting', 'needs_check', 'normal', 'shipping', 'delayed']
-const inFilter = (o: AdminOrder, f: Filter) => f === 'all' || (f === 'waiting' ? o.status === 'quote' : o.status === f)
+type Filter = 'all' | 'waiting' | 'needs_check' | 'normal' | 'shipping' | 'delayed' | 'rejected'
+const FILTERS: Filter[] = ['all', 'waiting', 'needs_check', 'normal', 'shipping', 'delayed', 'rejected']
+/** 대기: 생산은 견적 입력 전, 물류는 창고 입고 전 */
+const waiting = (o: ApiOrder) => o.quoteStatus === 'pending' || (o.kind === 'logistics' && o.stage === 'inbound')
+// 반려된 오더는 '반려' 칩에서만 보인다
+const inFilter = (o: ApiOrder, f: Filter) =>
+  f === 'all' ? o.status === 'active' : f === 'waiting' ? o.status === 'active' && waiting(o) : badgeOf(o) === f
 
-const STATUS_BADGE = { needs_check: 'warning', delayed: 'danger', normal: 'info', shipping: 'success', quote: 'neutral' } as const
+const STATUS = {
+  needs_check: ['warning', 'needs_check'],
+  delayed: ['danger', 'delayed'],
+  normal: ['info', 'normal'],
+  shipping: ['success', 'shipping'],
+  quote_pending: ['neutral', 'quote'],
+  rejected: ['danger', 'rejected'],
+} as const
 const p = 'adminPages.orders'
 
-function StatusBadge({ o }: { o: AdminOrder }) {
+function StatusBadge({ o }: { o: ApiOrder }) {
   const { t } = useTranslation()
-  const key = o.status === 'quote' && o.kind === 'logistics' ? 'inbound_wait' : o.status
-  return <Badge variant={STATUS_BADGE[o.status]}>{t(`adminPages.status.${key}`)}</Badge>
+  const [variant, key] = STATUS[badgeOf(o) as keyof typeof STATUS] ?? STATUS.normal
+  return <Badge variant={variant}>{t(`adminPages.status.${key}`)}</Badge>
 }
 
-/** 종류별 가운데 칸 (전체오더종합은 'all') */
-type Col = 'product' | 'partner' | 'factory' | 'qty' | 'due' | 'name' | 'source' | 'itemsQty' | 'shipDue' | 'boxes' | 'transport'
+/** 종류별 가운데 칸 (전체오더종합은 'all'). 사입 품목 수는 목록에 없어 상세에서 본다 */
+type Col = 'product' | 'partner' | 'factory' | 'qty' | 'due' | 'name' | 'shipDue' | 'boxes' | 'transport'
 const COLS: Record<OrderKind | 'all', Col[]> = {
   all: ['product', 'partner', 'qty', 'due'],
   production: ['product', 'factory', 'qty', 'due'],
-  purchase: ['name', 'source', 'itemsQty', 'shipDue'],
-  logistics: ['name', 'boxes', 'transport', 'due'],
+  purchase: ['name', 'shipDue'],
+  logistics: ['name', 'partner', 'boxes', 'transport', 'due'],
 }
 
-function cell(o: AdminOrder, col: Col, t: TFunction) {
-  const qty = o.quantity?.toLocaleString('ko-KR')
+function cell(o: ApiOrder, col: Col, t: TFunction) {
+  const d = o.details
+  const qty = totalQty(o)
   const tbd = t('adminPages.tbd')
   switch (col) {
     case 'product':
     case 'name':
-      return o.product
+      return o.productName
     case 'partner':
     case 'factory':
-      return (o.factoryId && findFactory(o.factoryId)?.name) || o.source || <span className="text-subtle-foreground">{t(`${p}.quoting`)}</span>
+      return d.factory ?? d.supplier ?? '-'
     case 'qty':
-      return qty ? t(`${p}.qtyPcs`, { qty }) : o.kind === 'logistics' ? '-' : tbd
-    case 'source':
+      return qty ? t(`${p}.qtyPcs`, { qty: num(qty) }) : '-'
     case 'boxes':
-      return o.source
-    case 'itemsQty':
-      return t(`${p}.itemsQty`, { items: o.items, qty })
+      return [d.boxes && t(`${p}.boxCount`, { count: d.boxes }), d.cbm && `${d.cbm}CBM`].filter(Boolean).join(' · ') || '-'
     case 'transport':
-      return o.shipping ? t(`${p}.transport.${o.shipping}`) : '-'
+      return d.shipping ? t(`newOrder.shippingMethods.${d.shipping.toLowerCase() as 'sea' | 'air' | 'express' | 'recommend'}`) : '-'
     case 'due':
+      return d.dueDate ? day(d.dueDate) : tbd
     case 'shipDue':
-      return o.dueDate ?? tbd
+      return o.shipDate ? day(o.shipDate) : tbd
   }
 }
 
@@ -77,75 +89,87 @@ export default function OrderBoard({ kind }: { kind?: OrderKind }) {
   const [manager, setManager] = useState<string | null>(null)
   const [view, setView] = useState<'customer' | 'order'>('customer')
   const [collapsed, setCollapsed] = useState<string[]>([])
-  // ponytail: 단계 변경은 화면 안에서만 바뀐다. 주문 API가 생기면 서버에 저장
-  const [moved, setMoved] = useState<Record<string, number>>({})
-  const stepOf = (o: AdminOrder) => moved[o.id] ?? kindStep(o)
+  const { command } = useOrderActions()
+  const revert = useRevert()
+  const rejectRestore = useRejectRestore()
+  const managers = useManagers().data ?? []
+  const nameOf = (id: string | null | undefined) => managers.find((m) => m.userId === id)?.name
+  const balances = new Map(useCustomerList().map((c) => [c.id, c.balance]))
 
-  // TODO(API): 주문 목록 API (검색·필터는 서버에서)
+  // 진행 중(승인된) 오더와 반려된 오더. 검토·보완 중은 신규 오더 확인에서 본다
+  // ponytail: 상태별 최근 100건만 받아 화면에서 거른다. 넘으면 검색·필터를 서버 쿼리로 옮긴다
+  const active = useOrders({ status: 'active', kind }, true).data?.items ?? []
+  const rejected = useOrders({ status: 'rejected', kind }, true).data?.items ?? []
+  const all = [...active, ...rejected]
   const q = query.trim().toLowerCase()
-  const ofKind = adminOrders.filter((o) => tab === 'all' || o.kind === tab)
-  const matched = ofKind.filter((o) => {
-    const c = customers.find((x) => x.id === o.customerId)
-    return (
-      (!customer || customer === 'all' || o.customerId === customer) &&
-      (!manager || manager === 'all' || o.main === manager || o.sub === manager) &&
-      (!q || [o.id, o.product, c?.name].some((v) => v?.toLowerCase().includes(q)))
-    )
-  })
+  const ofKind = all.filter((o) => tab === 'all' || o.kind === tab)
+  const matched = ofKind.filter(
+    (o) =>
+      (!customer || customer === 'all' || o.accountId === customer) &&
+      (!manager || manager === 'all' || o.managerId === manager || o.assistantId === manager) &&
+      (!q || [o.orderCode, o.productName, o.customerName].some((v) => v?.toLowerCase().includes(q))),
+  )
   const rows = matched.filter((o) => inFilter(o, filter))
-  const groups = customers.map((c) => ({ c, orders: rows.filter((o) => o.customerId === c.id) })).filter((g) => g.orders.length)
+  const customers = [...new Map(all.map((o) => [o.accountId!, o.customerName ?? '-'])).entries()].map(([id, name]) => ({ id, name }))
+  const groups = customers.map((c) => ({ c, orders: rows.filter((o) => o.accountId === c.id) })).filter((g) => g.orders.length)
 
-  const kindTabs = (['all', ...ORDER_KINDS] as const).map((k) => ({ value: k, label: t(`${p}.kinds.${k}`), count: adminOrders.filter((o) => k === 'all' || o.kind === k).length }))
+  const kindTabs = (['all', ...ORDER_KINDS] as const).map((k) => ({ value: k, label: t(`${p}.kinds.${k}`), count: active.filter((o) => k === 'all' || o.kind === k).length }))
   const waitingLabel = kind === 'logistics' ? 'inbound_wait' : kind ? 'quote' : 'waiting'
   const filterChips = FILTERS.map((f) => ({ value: f, label: t(`${p}.filters.${f === 'waiting' ? waitingLabel : f}`), count: matched.filter((o) => inFilter(o, f)).length }))
 
-  const change = (o: AdminOrder, i: number) => {
-    setMoved((m) => ({ ...m, [o.id]: i }))
-    toast.success(t(`${p}.stepChanged`, { id: o.id, step: t(`adminPages.steps.${KIND_STEPS[o.kind][i]}`) }))
+  // 단계는 한 칸씩만 앞으로 간다 (되돌릴 수 없어 한 번 묻는다). 마지막 배송 단계에서는 완료
+  const advance = async (o: ApiOrder) => {
+    const last = o.step === o.steps.length - 1
+    const next = last ? t(`${p}.completeStep`) : t(`adminPages.steps.${o.steps[o.step + 1]}`)
+    if (!confirm(t(`${p}.advanceConfirm`, { id: shortCode(o.orderCode), step: next }))) return
+    if (await command(o, { action: last ? 'complete' : 'advance' })) toast.success(t(`${p}.${last ? 'completed' : 'stepChanged'}`, { id: shortCode(o.orderCode), step: next }))
   }
 
   const cols = COLS[kind ?? 'all']
   const colCount = cols.length + 6 + (kind ? 1 : 0) + (view === 'order' ? 1 : 0)
 
   // 행 그리기 (컴포넌트로 빼면 단계 변경 상태를 넘겨야 해서 함수로 둔다)
-  const row = (o: AdminOrder, showCustomer?: boolean) => {
-    const step = stepOf(o)
+  const row = (o: ApiOrder, showCustomer?: boolean) => {
     return (
       <tr key={o.id} className="border-b border-divider hover:bg-muted/40">
         <td className={td}>
           <div className="flex items-center gap-1.5">
             {!kind && <KindBadge kind={o.kind} />}
-            {o.kind === 'production' ? (
-              <Link to={`/admin/orders/${o.id}`} className="font-semibold text-primary hover:underline">{o.id}</Link>
-            ) : (
-              <span className="font-semibold text-primary">{o.id}</span>
-            )}
+            <Link to={`/admin/orders/${o.id}`} title={o.orderCode} className="font-semibold text-primary hover:underline">
+              {shortCode(o.orderCode)}
+            </Link>
           </div>
         </td>
-        {showCustomer && <td className={td}>{customers.find((c) => c.id === o.customerId)?.name}</td>}
+        {showCustomer && <td className={td}>{o.customerName}</td>}
         {cols.map((k) => (
-          <td key={k} className={cn(td, 'tabular-nums', k === 'qty' && 'text-right', k === 'due' && o.delayed && 'font-semibold text-destructive')}>{cell(o, k, t)}</td>
+          <td key={k} className={cn(td, 'tabular-nums', k === 'qty' && 'text-right', k === 'due' && badgeOf(o) === 'delayed' && 'font-semibold text-destructive')}>{cell(o, k, t)}</td>
         ))}
-        <td className={td}><StepBar kind={o.kind} step={step} delayed={o.delayed} /></td>
-        <td className={cn(td, 'font-bold text-primary tabular-nums')}>{step === null ? '-' : `${progressOf(o.kind, step)}%`}</td>
+        <td className={td}><StepBar kind={o.kind} step={o.step} delayed={badgeOf(o) === 'delayed'} /></td>
+        <td className={cn(td, 'font-bold text-primary tabular-nums')}>{o.progress}%</td>
         {kind && (
           <td className={td}>
-            {step === null ? (
-              <span className="text-subtle-foreground">-</span>
-            ) : (
-              <Pick
-                className="w-28 font-semibold text-primary"
-                label={t(`${p}.cols.change`)}
-                value={String(step)}
-                onChange={(v) => change(o, Number(v))}
-                options={KIND_STEPS[o.kind].map((s, i) => ({ value: String(i), label: t(`adminPages.steps.${s}`) }))}
-              />
-            )}
+            <div className="flex gap-1">
+              {o.status === 'rejected' && (
+                <Button variant="outline" size="sm" onClick={() => rejectRestore(o)}>
+                  {t(`${p}.restore`)}
+                </Button>
+              )}
+              {canRevert(o) && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => revert(o)} aria-label={t(`${p}.prevStep`)} title={t(`${p}.prevStep`)}>
+                  <ChevronLeft />
+                </Button>
+              )}
+              {o.status === 'active' && (
+                <Button variant="outline" size="sm" className="font-semibold text-primary" onClick={() => advance(o)}>
+                  {o.step === o.steps.length - 1 ? t(`${p}.completeStep`) : t(`${p}.nextStep`)} <ChevronRight />
+                </Button>
+              )}
+            </div>
           </td>
         )}
         <td className={td}>
-          <div>{o.main}</div>
-          <div className="text-xs text-subtle-foreground">{o.sub ? t(`${p}.sub`, { name: o.sub }) : t(`${p}.subNone`)}</div>
+          <div>{nameOf(o.managerId) ?? '-'}</div>
+          <div className="text-xs text-subtle-foreground">{o.assistantId ? t(`${p}.sub`, { name: nameOf(o.assistantId) ?? '-' }) : t(`${p}.subNone`)}</div>
         </td>
         <td className={td}><StatusBadge o={o} /></td>
       </tr>
@@ -200,7 +224,7 @@ export default function OrderBoard({ kind }: { kind?: OrderKind }) {
               value={manager}
               onChange={setManager}
               placeholder={t(`${p}.allManagers`)}
-              options={[{ value: 'all', label: t(`${p}.allManagers`) }, ...managers.map((m) => ({ value: m.name, label: m.name }))]}
+              options={[{ value: 'all', label: t(`${p}.allManagers`) }, ...managers.map((m) => ({ value: m.userId, label: m.name }))]}
             />
             <div role="radiogroup" className="ml-auto flex rounded-lg border p-0.5">
               {(['customer', 'order'] as const).map((v) => (
@@ -250,22 +274,22 @@ export default function OrderBoard({ kind }: { kind?: OrderKind }) {
             ) : (
               groups.map(({ c, orders }) => {
                 const open = !collapsed.includes(c.id)
-                const delayed = orders.filter((o) => o.status === 'delayed').length
-                const check = orders.filter((o) => o.status === 'needs_check').length
+                const delayed = orders.filter((o) => badgeOf(o) === 'delayed').length
+                const check = orders.filter((o) => badgeOf(o) === 'needs_check').length
+                const balance = Number(balances.get(c.id) ?? 0)
                 return (
                   <tbody key={c.id}>
                     <tr className="border-b bg-muted/60">
                       <td colSpan={colCount} className="px-3 py-3">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                           <Link to={`/admin/customers/${c.id}`} className="font-bold hover:underline">{c.name}</Link>
-                          <span className="text-xs text-muted-foreground">{c.owner}</span>
-                          <span className="text-xs">{t(`${p}.activeCount`, { count: orders.length })}</span>
+                          <span className="text-xs">{t(`${p}.${filter === 'rejected' ? 'rejectedCount' : 'activeCount'}`, { count: orders.length })}</span>
                           {delayed > 0 && <Badge variant="danger">{t(`${p}.delayedCount`, { count: delayed })}</Badge>}
                           {check > 0 && <Badge variant="warning">{t(`${p}.checkCount`, { count: check })}</Badge>}
                           <span className="ml-auto text-xs text-muted-foreground">
                             {t(`${p}.balance`)}{' '}
-                            <b className={cn('text-sm tabular-nums', c.balance < 0 ? 'text-destructive' : 'text-foreground')}>
-                              {c.balance.toLocaleString('ko-KR')} {t('adminPages.yuanUnit')}
+                            <b className={cn('text-sm tabular-nums', balance < 0 ? 'text-destructive' : 'text-foreground')}>
+                              {balance.toLocaleString('ko-KR')} {t('adminPages.yuanUnit')}
                             </b>
                           </span>
                           <button

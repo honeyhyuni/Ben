@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation } from 'react-router'
 import type { Messages } from '@/i18n/locales/ko'
 import { cn } from '@/lib/utils'
-import { adminCounts } from '@/mocks/admin'
+import { useAdminDashboard } from './dashboard'
 import { useDepositSummary } from './deposit/data'
 import { useAdminUser } from './me'
 
@@ -31,7 +31,7 @@ const MENU: Group[] = [
     tone: 'danger',
     children: [
       { key: 'orderSummary', to: '/admin/orders' },
-      { key: 'newOrders', to: '/admin/orders/incoming', count: adminCounts.newOrders, tone: 'danger' },
+      { key: 'newOrders', to: '/admin/orders/incoming', tone: 'danger' },
       { key: 'production', to: '/admin/orders/production' },
       { key: 'purchase', to: '/admin/orders/purchase' },
       { key: 'logistics', to: '/admin/orders/logistics', tag: 'new' },
@@ -113,7 +113,8 @@ export function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   const isSuper = useAdminUser().role === 'SUPER'
   // 승인 대기 수는 예치금 요약에서 (승인·반려하면 다시 읽어 바로 줄어든다)
   const pending = useDepositSummary().data?.pending.count
-  const countOf = (c: Leaf) => (c.key === 'depositApprovals' ? pending : c.count)
+  const newOrders = useAdminDashboard().data?.newOrders
+  const countOf = (c: Leaf) => (c.key === 'depositApprovals' ? pending : c.key === 'newOrders' ? newOrders : c.count)
 
   return (
     <nav aria-label={t('admin.menu')} className="flex flex-col gap-1">

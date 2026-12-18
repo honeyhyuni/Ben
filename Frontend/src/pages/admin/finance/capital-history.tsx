@@ -6,11 +6,12 @@ import { Bar, BarChart, Cell, LabelList, XAxis } from 'recharts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
-import { cny } from '@/lib/format'
+import { cny, day } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { capitalHistory } from '@/mocks/admin-finance'
+import { useStaff } from '../settings/data'
 import { td, th } from '../styles'
 import { DarkBadge, PageHead, Panel } from '../ui'
+import { nextMonth, useFinanceList, type CapitalData } from './data'
 
 const LIMIT = 5000
 
@@ -19,10 +20,21 @@ export default function CapitalHistory() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const p = 'adminPages.capital'
-  const rows = capitalHistory.map((h) => ({ ...h, diff: h.capital - h.cash, label: `${Number(h.month.split('-')[1])}월` }))
-  const chart = [...rows].reverse()
+  // 목록 응답에 BE가 계산한 합계(totals)가 같이 온다
+  const { data: list = [] } = useFinanceList<CapitalData>('capital')
+  const staff = useStaff().data ?? []
+  const nameOf = (id: string | null) => staff.find((s) => s.id === id)?.name ?? '-'
+  const rows = list.map((h) => ({
+    ...h,
+    capital: Number(h.totals.capital),
+    cash: Number(h.totals.holdings),
+    diff: Number(h.totals.difference),
+    label: `${Number(h.month.split('-')[1])}월`,
+  }))
+  // 차트는 최근 6달, 오래된 달부터
+  const chart = rows.slice(0, 6).reverse()
   const config = { diff: { label: t(`${p}.diff`), color: 'var(--success)' } } satisfies ChartConfig
-  const next = Number(capitalHistory[0].month.split('-')[1]) + 1
+  const next = list[0] ? nextMonth(list[0].month) : null
 
   return (
     <>
@@ -36,7 +48,7 @@ export default function CapitalHistory() {
             <Button variant="outline" className="border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:bg-violet-950 dark:text-violet-300" onClick={() => toast(t('common.comingSoon'))}>
               {t(`${p}.history.aiSummary`)}
             </Button>
-            <Button className="font-bold" onClick={() => toast(t('common.comingSoon'))}>{t(`${p}.history.start`, { month: next })}</Button>
+            {next && <Button className="font-bold" onClick={() => navigate(`/admin/finance/capital?month=${next}`)}>{t(`${p}.history.start`, { month: Number(next.split('-')[1]) })}</Button>}
           </>
         }
       />
@@ -68,10 +80,15 @@ export default function CapitalHistory() {
                 </tr>
               </thead>
               <tbody>
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="py-14 text-center text-sm text-muted-foreground">{t(`${p}.history.empty`)}</td>
+                  </tr>
+                )}
                 {rows.map((r) => {
                   const [y, m] = r.month.split('-')
                   return (
-                    <tr key={r.month} onClick={() => navigate('/admin/finance/capital')} className="cursor-pointer border-b border-divider hover:bg-muted/40">
+                    <tr key={r.month} onClick={() => navigate(`/admin/finance/capital?month=${r.month}`)} className="cursor-pointer border-b border-divider hover:bg-muted/40">
                       <td className={cn(td, 'font-bold')}>{t(`${p}.month`, { year: y, month: Number(m) })}</td>
                       <td className={cn(td, 'text-right tabular-nums')}>¥{cny(r.capital)}</td>
                       <td className={cn(td, 'text-right tabular-nums')}>¥{cny(r.cash)}</td>
@@ -79,10 +96,10 @@ export default function CapitalHistory() {
                         {r.diff < 0 ? '-' : ''}¥{cny(Math.abs(r.diff))}
                       </td>
                       <td className={td}>
-                        <Badge variant={r.state === 'draft' ? 'warning' : 'success'}>{t(`${p}.${r.state === 'draft' ? 'drafting' : 'confirmed'}`)}</Badge>
+                        <Badge variant={r.status === 'DRAFT' ? 'warning' : 'success'}>{t(`${p}.${r.status === 'DRAFT' ? 'drafting' : 'confirmed'}`)}</Badge>
                       </td>
-                      <td className={td}>{r.writer}</td>
-                      <td className={td}>{r.confirmer ?? '-'}</td>
+                      <td className={td}>{nameOf(r.updatedBy)} · {day(r.updatedAt)}</td>
+                      <td className={td}>{r.confirmedAt ? `${nameOf(r.confirmedBy)} · ${day(r.confirmedAt)}` : '-'}</td>
                       <td className={cn(td, 'text-muted-foreground')}><ChevronRight className="size-4" /></td>
                     </tr>
                   )

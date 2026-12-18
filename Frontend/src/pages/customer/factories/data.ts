@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getJson, must, patchJson } from '@/lib/api'
-import type { FactoryGrade } from '@/mocks/factories'
+import type { FactoryGrade } from '@/components/factory/grade-badge'
 
 // 고객 공장 API (BE src/lib/factories). 우리 고객사와 거래 중인 공장만 내려온다
 

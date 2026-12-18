@@ -7,10 +7,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { cn } from '@/lib/utils'
-import { day } from '@/lib/format'
+import { day, num } from '@/lib/format'
+import { shortCode } from '@/lib/orders'
 import { KindTabs } from '@/components/order/kind-tabs'
 import { KIND_STEPS, ORDER_KINDS, type OrderKind } from '@/components/order/steps'
-import { adminCounts, homeStats } from '@/mocks/admin'
+import { useAdminDashboard, type AdminDashboard, type AdminIssue } from './dashboard'
 import { noticeState, useNotices } from './settings/data'
 import { panel } from './styles'
 import { Panel } from './ui'
@@ -43,10 +44,9 @@ function Kpi({ to, icon, iconClass, label, value, note, noteClass, className }: 
 }
 
 /** 단계별 오더 수. 견적·샘플은 파랑, 생산·물류는 초록 */
-function StepProgress() {
+function StepProgress({ counts }: { counts: AdminDashboard['stepCounts'] }) {
   const { t } = useTranslation()
   const [kind, setKind] = useState<OrderKind>('production')
-  const counts = homeStats.stepCounts
   const total = (k: OrderKind) => counts[k].reduce((a, b) => a + b, 0)
   return (
     <Panel
@@ -116,13 +116,13 @@ function NoticeCard() {
   )
 }
 
-function MonthlyChart() {
+function MonthlyChart({ year, monthly }: Pick<AdminDashboard, 'year' | 'monthly'>) {
   const { t } = useTranslation()
   const config = {
-    prev: { label: '2025', color: 'var(--chart-soft)' },
-    curr: { label: '2026', color: 'var(--primary)' },
+    prev: { label: String(year - 1), color: 'var(--chart-soft)' },
+    curr: { label: String(year), color: 'var(--primary)' },
   } satisfies ChartConfig
-  const data = homeStats.monthly.map(([prev, curr], i) => ({ month: `${i + 1}월`, prev, curr }))
+  const data = monthly.map(([prev, curr], i) => ({ month: `${i + 1}월`, prev: Number(prev), curr: Number(curr) }))
   return (
     <Panel
       title={t('adminPages.home.monthly')}
@@ -141,7 +141,7 @@ function MonthlyChart() {
         <BarChart data={data} margin={{ left: -16, right: 0 }} barGap={2}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={11} />
-          <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v}억`} />
+          <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v: number) => `${num(v / 10000)}만`} />
           <ChartTooltip content={<ChartTooltipContent />} />
           <Bar dataKey="prev" fill="var(--color-prev)" radius={[3, 3, 0, 0]} maxBarSize={12} />
           <Bar dataKey="curr" fill="var(--color-curr)" radius={[3, 3, 0, 0]} maxBarSize={12} />
@@ -151,23 +151,23 @@ function MonthlyChart() {
   )
 }
 
-function TopCustomers() {
+function TopCustomers({ customers }: { customers: AdminDashboard['topCustomers'] }) {
   const { t } = useTranslation()
-  const max = Math.max(...homeStats.topCustomers.map((c) => c.amount))
+  const max = Math.max(1, ...customers.map((c) => Number(c.amount)))
   return (
     <Panel title={<>{t('adminPages.home.topCustomers')} <span className="text-xs font-normal text-muted-foreground">{t('adminPages.home.last30')}</span></>}>
       <ul className="space-y-4">
-        {homeStats.topCustomers.map((c) => (
-          <li key={c.name} className="space-y-2">
+        {customers.map((c) => (
+          <li key={c.id} className="space-y-2">
             <div className="flex items-center justify-between text-sm">
               <span className="font-semibold">{c.name}</span>
               <span className="tabular-nums">
                 <span className="mr-2 text-muted-foreground">{t('adminPages.count', { count: c.orders })}</span>
-                <b>{c.amount}억</b>
+                <b>{num(Number(c.amount))} {t('adminPages.yuanUnit')}</b>
               </span>
             </div>
             <div className="h-1.5 rounded-full bg-muted">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${(c.amount / max) * 100}%` }} />
+              <div className="h-full rounded-full bg-primary" style={{ width: `${(Number(c.amount) / max) * 100}%` }} />
             </div>
           </li>
         ))}
@@ -178,22 +178,25 @@ function TopCustomers() {
 
 const ISSUE_BADGE = { new: 'info', delay: 'danger', deposit: 'warning', missing: 'neutral' } as const
 
-function RecentIssues() {
+/** 이슈가 여는 곳: 신규는 확인 화면, 예치금은 고객, 나머지는 그 오더 */
+const issueTo = (i: AdminIssue) => (i.type === 'new' ? '/admin/orders/incoming' : i.type === 'deposit' ? `/admin/customers/${i.id}` : `/admin/orders/${i.id}`)
+
+function RecentIssues({ issues }: { issues: AdminIssue[] }) {
   const { t } = useTranslation()
   return (
     <Panel title={t('adminPages.home.issues')}>
       <ul className="divide-y divide-divider">
-        {homeStats.issues.map((i) => (
-          <li key={i.title}>
-            <Link to={i.to} className="flex gap-3 py-3 first:pt-0 hover:bg-muted/40">
+        {issues.map((i) => (
+          <li key={`${i.type}${i.id}`}>
+            <Link to={issueTo(i)} className="flex gap-3 py-3 first:pt-0 hover:bg-muted/40">
               <Badge variant={ISSUE_BADGE[i.type]} className="mt-0.5">
                 {t(`adminPages.home.issueTypes.${i.type}`)}
               </Badge>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{i.title}</div>
-                <div className="truncate text-xs text-muted-foreground">{i.meta}</div>
+                <div className="truncate text-xs text-muted-foreground">{[i.orderCode && shortCode(i.orderCode), i.meta].filter(Boolean).join(' | ')}</div>
               </div>
-              <span className="shrink-0 text-xs text-muted-foreground">{i.at}</span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{day(i.at)}</span>
             </Link>
           </li>
         ))}
@@ -207,6 +210,10 @@ export default function AdminHome() {
   const { t } = useTranslation()
   const admin = useAdminUser()
   const k = 'adminPages.home.kpi'
+  const { data } = useAdminDashboard()
+  if (!data) return null
+  const vs = (m: { diff: number }) => t(`${k}.vsYesterday`, { diff: `${m.diff > 0 ? '+' : ''}${m.diff}` })
+  const last = data.lastIncoming
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-4 pb-1">
@@ -221,33 +228,38 @@ export default function AdminHome() {
           <Mail className="size-5" />
           <span>
             <span className="block text-[15px] font-bold">{t('adminPages.home.cta')}</span>
-            <span className="block text-xs opacity-80">
-              {t('adminPages.home.ctaSub', { at: homeStats.lastIncoming.at, customer: homeStats.lastIncoming.customer })}
-            </span>
+            {last && (
+              <span className="block text-xs opacity-80">
+                {t('adminPages.home.ctaSub', {
+                  at: new Date(last.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }),
+                  customer: last.customer,
+                })}
+              </span>
+            )}
           </span>
           <span className="ml-2 rounded-md bg-white px-2 py-0.5 text-sm font-bold text-destructive dark:text-red-700">
-            {t('adminPages.count', { count: adminCounts.newOrders })}
+            {t('adminPages.count', { count: data.newOrders })}
           </span>
         </Link>
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Kpi to="/admin/orders/incoming" className="ring-primary" icon={<Mail className="size-5" />} iconClass="bg-primary-soft text-primary" label={t(`${k}.newOrders`)} value={<span className="text-primary">{adminCounts.newOrders}</span>} note={t(`${k}.newOrdersNote`)} noteClass="text-primary" />
-        <Kpi to="/admin/orders" icon={<Package className="size-5" />} iconClass="bg-primary-soft text-primary" label={t(`${k}.active`)} value={homeStats.active.value} note={t(`${k}.vsYesterday`, { diff: homeStats.active.diff })} noteClass="text-success" />
-        <Kpi to="/admin/orders" icon={<Clock className="size-5" />} iconClass="bg-danger-subtle text-destructive" label={t(`${k}.delayed`)} value={<span className="text-destructive">{homeStats.delayed.value}</span>} note={t(`${k}.vsYesterday`, { diff: homeStats.delayed.diff })} noteClass="text-success" />
-        <Kpi to="/admin/orders/logistics" icon={<Truck className="size-5" />} iconClass="bg-success-soft text-success" label={t(`${k}.shipToday`)} value={homeStats.shipToday.value} note={t(`${k}.vsYesterday`, { diff: homeStats.shipToday.diff })} />
-        <Kpi to="/admin/customers" icon={<CreditCard className="size-5" />} iconClass="bg-warning-soft text-warning" label={t(`${k}.shortage`)} value={<span className="text-warning">{homeStats.shortage}</span>} note={t(`${k}.shortageNote`)} noteClass="text-warning" />
+        <Kpi to="/admin/orders/incoming" className="ring-primary" icon={<Mail className="size-5" />} iconClass="bg-primary-soft text-primary" label={t(`${k}.newOrders`)} value={<span className="text-primary">{data.newOrders}</span>} note={t(`${k}.newOrdersNote`)} noteClass="text-primary" />
+        <Kpi to="/admin/orders" icon={<Package className="size-5" />} iconClass="bg-primary-soft text-primary" label={t(`${k}.active`)} value={data.active.value} note={vs(data.active)} noteClass="text-success" />
+        <Kpi to="/admin/orders" icon={<Clock className="size-5" />} iconClass="bg-danger-subtle text-destructive" label={t(`${k}.delayed`)} value={<span className="text-destructive">{data.delayed.value}</span>} note={vs(data.delayed)} noteClass="text-success" />
+        <Kpi to="/admin/orders/logistics" icon={<Truck className="size-5" />} iconClass="bg-success-soft text-success" label={t(`${k}.shipToday`)} value={data.shipToday.value} note={vs(data.shipToday)} />
+        <Kpi to="/admin/customers" icon={<CreditCard className="size-5" />} iconClass="bg-warning-soft text-warning" label={t(`${k}.shortage`)} value={<span className="text-warning">{data.shortage}</span>} note={t(`${k}.shortageNote`)} noteClass="text-warning" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <StepProgress />
+        <StepProgress counts={data.stepCounts} />
         <NoticeCard />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <MonthlyChart />
-        <TopCustomers />
-        <RecentIssues />
+        <MonthlyChart year={data.year} monthly={data.monthly} />
+        <TopCustomers customers={data.topCustomers} />
+        <RecentIssues issues={data.issues} />
       </div>
     </div>
   )

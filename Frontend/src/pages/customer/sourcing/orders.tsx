@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { cny, day } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { marketLabel, ORDERS_PAGE_SIZE, usePurchaseOrder, usePurchaseOrders } from './data'
+import { marketLabel, optionText, ORDERS_PAGE_SIZE, usePurchaseOrder, usePurchaseOrders } from './data'
 
 const box = 'rounded-2xl bg-card ring-1 ring-border'
 
@@ -27,7 +27,7 @@ function OrderLines({ id, admin }: { id: string; admin: boolean }) {
             </span>
             <span className="ml-2 inline-flex items-center gap-1">
               {l.snapshot.colorHex && <span className="size-2.5 rounded-full ring-1 ring-border" style={{ background: l.snapshot.colorHex }} />}
-              {l.snapshot.color} / {l.snapshot.size}
+              {[l.snapshot.color, l.snapshot.size, optionText(l.snapshot.options)].filter(Boolean).join(' / ')}
             </span>
             {l.note && <span className="block text-xs text-muted-foreground">{l.note}</span>}
           </span>

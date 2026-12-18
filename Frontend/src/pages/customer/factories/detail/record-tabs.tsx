@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { day } from '@/lib/format'
+import { OrderStatusBadge } from '@/components/order/order-status-badge'
+import { day, num } from '@/lib/format'
+import { badgeOf, shortCode, totalQty, useOrders } from '@/lib/orders'
 import { download } from '@/lib/download'
 import { cn } from '@/lib/utils'
-import { products } from '@/mocks/products'
 import { fileSize, useFactoryFiles, useFactoryIssues, type FactoryDetail as Factory } from '../data'
-import { ProductCard } from '../../products/product-card'
 
 const box = 'rounded-2xl bg-card ring-1 ring-border'
 
@@ -17,21 +17,41 @@ function Empty() {
   return <p className={cn(box, 'py-16 text-center text-sm text-muted-foreground')}>{t('factories.tabEmpty')}</p>
 }
 
-// ponytail: 공장별 제작 주문 내역 API가 아직 없어 비워 둔다. 주문 API가 생기면 공장 id로 거른다
-export function HistoryTab() {
-  return <Empty />
-}
+const HISTORY_COLS = 'grid grid-cols-[110px_minmax(0,1fr)_96px_96px_84px] items-center gap-4'
 
-export function ProductsTab({ factory }: { factory: Factory }) {
-  const rows = products.filter((p) => p.factoryId === factory.id)
+// ponytail: 오더에는 접수 때 고른 공장 이름만 있어 이름으로 거른다. BE가 오더에 공장 id를 주면 id로 바꾼다
+export function HistoryTab({ factory }: { factory: Factory }) {
+  const { t } = useTranslation()
+  const { data } = useOrders({ kind: 'production' })
+  const rows = (data?.items ?? []).filter((o) => o.details.factory === factory.name)
   if (rows.length === 0) return <Empty />
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {rows.map((p) => (
-        <ProductCard key={p.id} product={p} />
-      ))}
+    <div className={cn(box, 'overflow-x-auto')}>
+      <div className="min-w-[600px]">
+        <div className={cn(HISTORY_COLS, 'border-b px-5 py-3 text-xs text-subtle-foreground')}>
+          <span>{t('factories.history.order')}</span>
+          <span>{t('factories.history.product')}</span>
+          <span className="text-right">{t('factories.history.quantity')}</span>
+          <span>{t('factories.history.date')}</span>
+          <span>{t('factories.history.status')}</span>
+        </div>
+        {rows.map((o) => (
+          <Link key={o.id} to={`/orders/${o.id}`} className={cn(HISTORY_COLS, 'border-b border-divider px-5 py-3.5 text-sm last:border-0 hover:bg-muted/60')}>
+            <span className="font-semibold text-primary tabular-nums" title={o.orderCode}>{shortCode(o.orderCode)}</span>
+            <span className="truncate">{o.productName}</span>
+            <span className="text-right tabular-nums">{totalQty(o) ? t('units.pcs', { qty: num(totalQty(o)!) }) : '-'}</span>
+            <span className="tabular-nums">{day(o.createdAt)}</span>
+            <OrderStatusBadge status={badgeOf(o)} />
+          </Link>
+        ))}
+      </div>
     </div>
   )
+}
+
+// ponytail: 고객 제작상품 응답에 공장이 없어(BE가 숨김) 공장별 제품을 거를 수 없다. BE가 공장 id를 주면 useOemProducts로 거른다
+export function ProductsTab() {
+  return <Empty />
 }
 
 export function IssuesTab({ factory }: { factory: Factory }) {

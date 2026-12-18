@@ -15,11 +15,27 @@ export const marketLabel = (t: TFunction, name: string) => {
   return key ? t(`sourcing.markets.${key}`) : name
 }
 
-type ApiVariant = { id: string; color: string; colorHex: string | null; size: string; active: boolean }
+/** options: 사이즈·컬러 외 옵션 값 (예: { 재질: '면' }) */
+type ApiVariant = { id: string; color: string; colorHex: string | null; size: string; options: Record<string, string>; active: boolean }
+export type PurchaseSource = 'market' | '1688' | 'taobao'
+export type OptionGroup = { name: string; values: string[] }
 type ApiProduct = {
   id: string
-  market: string
-  shopNumber: string
+  /** null: 모든 화주에 공개 */
+  accountId: string | null
+  category: string | null
+  productName: string | null
+  source: PurchaseSource
+  productUrl: string | null
+  saleUnit: string
+  boxQuantity: number | null
+  /** 손님 화면에 보이지만 담기·주문은 막힌다 (active=false는 아예 숨김) */
+  soldOut: boolean
+  /** 운영자에게만 온다 */
+  shopMemo?: string | null
+  optionGroups: OptionGroup[] | null
+  market: string | null
+  shopNumber: string | null
   productNumber: string
   unitPrice: string
   moq: number
@@ -52,6 +68,16 @@ export type SourcingItem = {
   /** 사진. 1번이 대표 */
   photos: { id: string; url: string }[]
   active: boolean
+  soldOut: boolean
+  accountId: string | null
+  category?: string
+  name?: string
+  source: PurchaseSource
+  url?: string
+  saleUnit: string
+  boxQuantity?: number
+  shopMemo?: string
+  optionGroups: OptionGroup[]
   createdAt: string
   variants: ApiVariant[]
 }
@@ -65,8 +91,8 @@ function toItem(p: ApiProduct): SourcingItem {
   return {
     id: p.id,
     code: p.productNumber,
-    market: p.market,
-    shop: p.shopNumber,
+    market: p.market ?? '',
+    shop: p.shopNumber ?? '',
     sizes: [...new Set(p.variants.map((v) => v.size))].sort((a, b) => sizeRank(a) - sizeRank(b) || a.localeCompare(b)),
     colors: [...colors].map(([name, hex]) => ({ name, hex })),
     price: Number(p.unitPrice),
@@ -76,12 +102,26 @@ function toItem(p: ApiProduct): SourcingItem {
     memo: p.memo ?? undefined,
     photos: p.images,
     active: p.active,
+    soldOut: p.soldOut,
+    accountId: p.accountId,
+    category: p.category ?? undefined,
+    name: p.productName ?? undefined,
+    source: p.source,
+    url: p.productUrl ?? undefined,
+    saleUnit: p.saleUnit,
+    boxQuantity: p.boxQuantity ?? undefined,
+    shopMemo: p.shopMemo ?? undefined,
+    optionGroups: p.optionGroups ?? [],
     createdAt: p.createdAt,
     variants: p.variants,
   }
 }
 
-export const variantOf = (item: SourcingItem, color: string, size: string) => item.variants.find((v) => v.color === color && v.size === size)
+/** 컬러·사이즈·추가 옵션이 모두 같은 조합 */
+export const variantOf = (item: SourcingItem, color: string, size: string, options: Record<string, string> = {}) =>
+  item.variants.find((v) => v.color === color && v.size === size && item.optionGroups.every((g) => (v.options ?? {})[g.name] === options[g.name]))
+/** 추가 옵션 값을 화면용 한 줄로 (예: 면 / 500ml) */
+export const optionText = (options: Record<string, string> = {}) => Object.values(options).join(' / ')
 
 export const ITEMS_KEY = ['sourcing', 'items']
 export const CART_KEY = ['sourcing', 'cart']
@@ -101,7 +141,7 @@ export const useSourcingItems = (admin = false) =>
 
 // 장바구니: BE는 컬러·사이즈 조합(variant)별 한 줄. 화면은 상품별로 묶는다
 type ApiCartItem = { id: string; quantity: number; note: string; available: boolean; amount: string; variant: ApiVariant; product: ApiProduct }
-export type CartLine = { id: string; variantId: string; color: string; size: string; qty: number; available: boolean }
+export type CartLine = { id: string; variantId: string; color: string; size: string; options: Record<string, string>; qty: number; available: boolean }
 /** product: 판매 중지돼 목록에 없는 상품도 장바구니에서 보여주고 지울 수 있게 기본 정보를 같이 둔다 */
 export type CartEntry = { itemId: string; note: string; lines: CartLine[]; product: { code: string; market: string; shop: string; active: boolean } }
 
@@ -113,8 +153,8 @@ export const useCart = () =>
       const entries = new Map<string, CartEntry>()
       for (const row of data.items) {
         const p = row.product
-        const entry = entries.get(p.id) ?? { itemId: p.id, note: row.note, lines: [], product: { code: p.productNumber, market: p.market, shop: p.shopNumber, active: p.active } }
-        entry.lines.push({ id: row.id, variantId: row.variant.id, color: row.variant.color, size: row.variant.size, qty: row.quantity, available: row.available })
+        const entry = entries.get(p.id) ?? { itemId: p.id, note: row.note, lines: [], product: { code: p.productNumber, market: p.market ?? '', shop: p.shopNumber ?? '', active: p.active } }
+        entry.lines.push({ id: row.id, variantId: row.variant.id, color: row.variant.color, size: row.variant.size, options: row.variant.options ?? {}, qty: row.quantity, available: row.available })
         entries.set(row.product.id, entry)
       }
       // BE는 줄을 무작위 id 순으로 준다. 다시 읽어도 자리가 바뀌지 않게 품번, 컬러, 사이즈 순으로 고정
@@ -165,7 +205,7 @@ export type PurchaseOrderItem = {
   quantity: number
   amount: string
   note: string
-  snapshot: { market: string; shopNumber: string; productNumber: string; color: string; size: string; colorHex: string | null; unitPrice: string }
+  snapshot: { market: string; shopNumber: string; productNumber: string; color: string; size: string; options?: Record<string, string>; colorHex: string | null; unitPrice: string }
 }
 export const ORDERS_PAGE_SIZE = 20
 

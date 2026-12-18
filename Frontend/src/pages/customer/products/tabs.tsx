@@ -1,13 +1,14 @@
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation } from 'react-router'
 import { cn } from '@/lib/utils'
-import { products } from '@/mocks/products'
+import { useOemProducts } from '@/lib/oem'
 import { useSourcingItems } from '../sourcing/data'
 
 /** 내 상품 상단 탭: 제작상품(OEM) / 사입상품 */
 export function ProductTabs() {
   const { t } = useTranslation()
   const { data: items = [] } = useSourcingItems()
+  const { data: products = [] } = useOemProducts()
   const oem = useLocation().pathname === '/products'
   const tabs = [
     { to: '/products', label: t('nav.oem'), count: products.length, hint: t('products.tabHint.oem') },

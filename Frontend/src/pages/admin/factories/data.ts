@@ -106,3 +106,10 @@ export const toInput = ({ factory: f, internal: i, tags }: FactoryDetail): Facto
   phone: i?.phone ?? '',
   email: i?.email ?? '',
 })
+
+// ponytail: 공장 선택지는 앞 100곳만. 넘으면 검색형 선택으로 바꾼다
+export const useFactoryChoices = () =>
+  useQuery({
+    queryKey: [...KEY, 'choices'],
+    queryFn: async () => (await must(getJson<Page<AdminFactory>>('/api/admin/factories?status=ACTIVE&pageSize=100'))).items,
+  }).data ?? []

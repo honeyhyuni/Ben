@@ -212,6 +212,7 @@ export function Pick({
   placeholder,
   label,
   className,
+  disabled,
 }: {
   value: string | null
   onChange: (v: string) => void
@@ -219,9 +220,10 @@ export function Pick({
   placeholder?: string
   label: string
   className?: string
+  disabled?: boolean
 }) {
   return (
-    <Select items={options} value={value} onValueChange={(v) => onChange((v as string) ?? '')}>
+    <Select items={options} value={value} disabled={disabled} onValueChange={(v) => onChange((v as string) ?? '')}>
       <SelectTrigger aria-label={label} className={cn('h-10 w-full bg-card', className)}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

@@ -22,9 +22,9 @@ function TabContent({ tab, factory }: { tab: Tab; factory: Factory }) {
     case 'summary':
       return <SummaryTab factory={factory} />
     case 'history':
-      return <HistoryTab />
+      return <HistoryTab factory={factory} />
     case 'products':
-      return <ProductsTab factory={factory} />
+      return <ProductsTab />
     case 'issues':
       return <IssuesTab factory={factory} />
     case 'files':

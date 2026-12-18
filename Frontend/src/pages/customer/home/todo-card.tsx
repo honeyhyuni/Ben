@@ -3,21 +3,22 @@ import { useNavigate } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { shortCode } from '@/lib/orders'
 import { cn } from '@/lib/utils'
-import type { TodoItem } from '@/mocks/customer-home'
+import type { HomeTodo } from './data'
 import { CardLink } from './card-link'
 
-/** 할 일 버튼이 여는 곳: QC는 그 오더의 이미지, 지연은 그 오더 진행 현황 */
-const target = (item: TodoItem) =>
-  item.type === 'deposit' ? '/deposit' : item.type === 'qc' ? `/orders/${item.orderId}?tab=images` : `/orders/${item.orderId}`
+/** 할 일 버튼이 여는 곳: 예치금은 충전 화면, 나머지는 그 오더 상세 (답변 칸이 단계 카드에 있다) */
+const target = (item: HomeTodo) => (item.orderId ? `/orders/${item.orderId}` : '/deposit')
 
 const types = {
+  info: { badge: 'warning', bg: 'bg-warning-subtle' },
   qc: { badge: 'warning', bg: 'bg-warning-subtle' },
   deposit: { badge: 'warning', bg: 'bg-warning-subtle' },
   delay: { badge: 'danger', bg: 'bg-danger-subtle' },
 } as const
 
-export function TodoCard({ items }: { items: TodoItem[] }) {
+export function TodoCard({ items }: { items: HomeTodo[] }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
 
@@ -38,7 +39,7 @@ export function TodoCard({ items }: { items: TodoItem[] }) {
               {/* 제목, 설명은 서버 데이터 (번역하지 않음) */}
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{item.title}</div>
-                <div className="truncate text-xs text-muted-foreground">{item.meta}</div>
+                <div className="truncate text-xs text-muted-foreground">{item.meta.replace(/^[A-Z]+-\S+/, shortCode)}</div>
               </div>
               <Button
                 variant="outline"

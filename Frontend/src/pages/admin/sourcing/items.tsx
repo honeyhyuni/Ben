@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Ellipsis, Plus, Search, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Swatch } from '@/components/swatch'
@@ -17,28 +17,27 @@ import {
   marketLabel,
   useSourcingError,
   useSourcingItems,
+  type OptionGroup,
+  type PurchaseSource,
   type SourcingColor,
   type SourcingItem,
 } from '../../customer/sourcing/data'
+import { useCustomerList } from '../customers/data'
 import { panel } from '../styles'
 import { PageHead, Pick, UnitInput } from '../ui'
 
 const p = 'adminPages.sourcing'
 const PAGE_SIZE = 5
 const MAX_PHOTOS = 3
-const SOURCES = ['market', '1688', 'taobao'] as const
-type Source = (typeof SOURCES)[number]
-// ponytail: BE에 구매처 칸이 없어 1688·타오바오는 시장 이름에, 상품 링크는 가게번호 칸에 넣는다. 구매처·링크 칸이 생기면 옮긴다
-const SOURCE_MARKET: Record<Exclude<Source, 'market'>, string> = { '1688': '1688', taobao: '타오바오' }
-const sourceOf = (market: string): Source => (market === '1688' ? '1688' : market === SOURCE_MARKET.taobao ? 'taobao' : 'market')
+const SOURCES = ['market', '1688', 'taobao'] as const satisfies PurchaseSource[]
 const CATEGORIES = ['apparel', 'shoes', 'bag', 'goods', 'living', 'etc'] as const
 const UNITS = ['ea', 'pcs', 'pair', 'set', 'box'] as const
-
-/** BE에 아직 칸이 없어 저장되지 않는 항목 표시 */
-function Pending() {
-  const { t } = useTranslation()
-  return <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{t(`${p}.pendingField`)}</span>
-}
+/** 판매중 / 품절(보이지만 담기 막힘) / 판매 중지(숨김) */
+const STATUSES = ['on', 'soldOut', 'off'] as const
+type Status = (typeof STATUSES)[number]
+const MAX_GROUPS = 8
+// 예전에는 BE에 구매처 칸이 없어 1688·타오바오를 시장 이름에, 링크를 가게번호에 넣었다. 그렇게 저장된 품목도 바르게 읽는다
+const legacySource = (i: SourcingItem): PurchaseSource => (i.source !== 'market' ? i.source : i.market === '1688' ? '1688' : i.market === '타오바오' ? 'taobao' : 'market')
 
 /** 쪽 번호: 처음·끝·현재 주변만, 건너뛴 곳은 … (시안: ‹ 1 2 3 … 26 ›) */
 function pageList(page: number, total: number) {
@@ -50,26 +49,49 @@ function pageList(page: number, total: number) {
 type Photo = { id: string; url: string }
 type Form = {
   id?: string
+  /** 등록 화주. null이면 모든 화주에 공개 */
+  accountId: string | null
+  category: string | null
   code: string
+  name: string
   /** 구매처: 도매시장(시장·가게번호) / 1688·타오바오(상품 링크) */
-  source: Source
+  source: PurchaseSource
   /** 시장 이름 (BE에 그대로 저장) */
   market: string
   shop: string
+  url: string
+  /** 운영자만 보는 가게 메모 */
+  shopMemo: string
   sizes: string[]
   colors: SourcingColor[]
+  /** 사이즈·컬러 외 옵션 (예: 재질 = 면, 린넨) */
+  groups: OptionGroup[]
+  unit: string
+  boxQuantity: string
   price: string
   moq: string
   lead: string
   memo: string
   /** 저장된 사진 (수정 중일 때) */
   photos: Photo[]
-  /** 판매 중 여부 (수정할 때 그대로 유지) */
-  active: boolean
+  status: Status
   /** 새 품목에 올릴 사진. 등록한 뒤 업로드한다 */
   files: { file: File; url: string }[]
 }
-const EMPTY: Form = { code: '', source: 'market', market: MARKET_NAMES.wanjia, shop: '', sizes: [], colors: [], price: '', moq: '', lead: '', memo: '', active: true, photos: [], files: [] }
+const EMPTY: Form = {
+  accountId: null, category: null, code: '', name: '', source: 'market', market: MARKET_NAMES.wanjia, shop: '', url: '', shopMemo: '',
+  sizes: [], colors: [], groups: [], unit: 'pcs', boxQuantity: '', price: '', moq: '', lead: '', memo: '', status: 'on', photos: [], files: [],
+}
+const toForm = (i: SourcingItem): Form => {
+  const source = legacySource(i)
+  const legacy = source !== 'market' && i.source === 'market'
+  return {
+    id: i.id, accountId: i.accountId, category: i.category ?? null, code: i.code, name: i.name ?? '', source,
+    market: source === 'market' ? i.market : MARKET_NAMES.wanjia, shop: source === 'market' ? i.shop : '', url: i.url ?? (legacy ? i.shop : ''),
+    shopMemo: i.shopMemo ?? '', sizes: i.sizes, colors: i.colors, groups: i.optionGroups, unit: i.saleUnit, boxQuantity: i.boxQuantity?.toString() ?? '',
+    price: String(i.price), moq: String(i.moq), lead: i.lead ?? '', memo: i.memo ?? '', status: !i.active ? 'off' : i.soldOut ? 'soldOut' : 'on', photos: i.photos, files: [],
+  }
+}
 
 function Row({ label, sub, required, children }: { label: string; sub?: string; required?: boolean; children: ReactNode }) {
   return (
@@ -110,13 +132,29 @@ function Chip({ active, onClick, children, onRemove, removeLabel }: { active?: b
   )
 }
 
-/** 옵션 이름 (사이즈·컬러). 옵션 종류 고르기는 BE에 칸이 생기면 붙인다 */
+/** 옵션 이름 (사이즈·컬러) */
 function OptionName({ children }: { children: ReactNode }) {
   return (
     <span className="mr-1 inline-flex h-9 w-28 items-center justify-between rounded-lg border bg-card px-3 text-[13px]">
       {children}
       <ChevronDown className="size-3.5 text-muted-foreground" />
     </span>
+  )
+}
+
+/** "S, M, L"처럼 쉼표·공백으로 여러 값을 한 번에 넣는 칸 */
+function ValueInput({ onAdd, label, upper }: { onAdd: (values: string[]) => void; label: string; upper?: boolean }) {
+  const { t } = useTranslation()
+  const [v, setV] = useState('')
+  const add = () => {
+    const values = (upper ? v.toUpperCase() : v).split(/[\s,]+/).filter(Boolean)
+    if (values.length) onAdd([...new Set(values)])
+    setV('')
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); add() }}>
+      <Input className="h-9 w-24 border-dashed" value={v} onChange={(e) => setV(e.target.value)} onBlur={add} placeholder={t(`${p}.addValue`)} aria-label={label} title={t(`${p}.sizeHint`)} />
+    </form>
   )
 }
 
@@ -131,7 +169,7 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const onError = useSourcingError()
-  const [sizeInput, setSizeInput] = useState('')
+  const customers = useCustomerList()
   const [colorName, setColorName] = useState('')
   const [colorHex, setColorHex] = useState('#1f2430')
   const [busy, setBusy] = useState(false)
@@ -146,12 +184,8 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
     return null
   }
 
-  // "S, M, L"처럼 여러 개를 한 번에 넣을 수 있다
-  const addSize = () => {
-    const added = sizeInput.toUpperCase().split(/[\s,]+/).filter((v) => v && !form.sizes.includes(v))
-    if (added.length) set('sizes', [...form.sizes, ...new Set(added)])
-    setSizeInput('')
-  }
+  const addSizes = (values: string[]) => set('sizes', [...form.sizes, ...values.filter((v) => !form.sizes.includes(v))])
+  const setGroup = (i: number, g: OptionGroup | null) => set('groups', g ? form.groups.map((x, n) => (n === i ? g : x)) : form.groups.filter((_, n) => n !== i))
   const addColor = () => {
     const name = colorName.trim()
     if (!name || form.colors.some((c) => c.name === name)) return
@@ -181,12 +215,29 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
 
   const submit = async (asNew: boolean) => {
     const price = Number(form.price)
-    if (!form.code.trim() || !form.shop.trim() || !form.sizes.length || !form.colors.length || !price) {
+    const market = form.source === 'market'
+    if (!form.code.trim() || (market ? !form.shop.trim() : !form.url.trim()) || !form.sizes.length || !form.colors.length || !price) {
       return toast.error(t(`${p}.required`))
     }
+    if (!market && !/^https?:\/\/\S+$/.test(form.url.trim())) return toast.error(t(`${p}.urlInvalid`))
+    if (form.unit === 'box' && !Number(form.boxQuantity)) return toast.error(t(`${p}.boxRequired`))
+    const groups = form.groups.map((g) => ({ name: g.name.trim(), values: g.values })).filter((g) => g.name && g.values.length)
+    const combos = groups.reduce((n, g) => n * g.values.length, form.sizes.length * form.colors.length)
+    if (combos > 500) return toast.error(t(`${p}.tooManyCombos`, { count: combos }))
     const body = {
-      market: form.source === 'market' ? form.market : SOURCE_MARKET[form.source],
-      shopNumber: form.shop.trim(),
+      accountId: form.accountId,
+      category: form.category,
+      productName: form.name.trim() || null,
+      source: form.source,
+      // 시장이면 시장·가게번호, 온라인이면 링크만 (반대쪽은 비운다)
+      market: market ? form.market : undefined,
+      shopNumber: market ? form.shop.trim() : undefined,
+      productUrl: market ? null : form.url.trim(),
+      shopMemo: form.shopMemo.trim() || null,
+      saleUnit: form.unit,
+      boxQuantity: form.unit === 'box' ? Number(form.boxQuantity) : null,
+      optionGroups: groups,
+      soldOut: form.status === 'soldOut',
       productNumber: form.code.trim(),
       unitPrice: price.toFixed(2),
       sizes: form.sizes,
@@ -197,9 +248,9 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
     }
     setBusy(true)
     const saved = asNew || !form.id
-      ? await call(postJson<{ id: string }>('/api/admin/purchase/products', { ...body, active: form.active }))
+      ? await call(postJson<{ id: string }>('/api/admin/purchase/products', { ...body, active: form.status !== 'off' }))
       : // BE PATCH는 빠진 moq·active를 기본값(1·판매 중)으로 덮어쓴다. 현재 값을 항상 같이 보낸다
-        await call(patchJson<{ id: string }>(`/api/admin/purchase/products/${form.id}`, { ...body, active: form.active }))
+        await call(patchJson<{ id: string }>(`/api/admin/purchase/products/${form.id}`, { ...body, active: form.status !== 'off' }))
     // 새 품목 사진은 등록된 다음 순서대로 올린다 (첫 장이 대표)
     if (saved && (asNew || !form.id)) for (const f of form.files) await call(upload(saved.id, f.file))
     setBusy(false)
@@ -218,18 +269,20 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
         {editing && <Badge variant="info">{t(`${p}.editing`, { code: form.code })}</Badge>}
       </div>
 
-      <Row label={t(`${p}.customer`)} sub={t(`${p}.customerSub`)} required>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input className="h-10 w-56" disabled placeholder={t(`${p}.allCustomers`)} aria-label={t(`${p}.customer`)} />
-          <Pending />
-        </div>
+      <Row label={t(`${p}.customer`)} sub={t(`${p}.customerSub`)}>
+        <Pick
+          className="w-56"
+          label={t(`${p}.customer`)}
+          value={form.accountId ?? 'all'}
+          onChange={(v) => set('accountId', v === 'all' ? null : v)}
+          options={[{ value: 'all', label: t(`${p}.allCustomers`) }, ...customers.map((c) => ({ value: c.id, label: c.name }))]}
+        />
       </Row>
-      <Row label={t(`${p}.category`)} required>
-        <div className="flex flex-wrap items-center gap-1.5 opacity-60">
+      <Row label={t(`${p}.category`)}>
+        <div className="flex flex-wrap items-center gap-1.5">
           {CATEGORIES.map((c) => (
-            <span key={c} className="rounded-lg border px-3 py-1.5 text-[13px]">{t(`${p}.categories.${c}`)}</span>
+            <Chip key={c} active={form.category === c} onClick={() => set('category', form.category === c ? null : c)}>{t(`${p}.categories.${c}`)}</Chip>
           ))}
-          <Pending />
         </div>
       </Row>
 
@@ -307,13 +360,10 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
                     <Input className="h-10 text-right font-bold" value={form.shop} onChange={(e) => set('shop', e.target.value)} placeholder="3F221" aria-label={t(`${p}.shop`)} />
                   </div>
                 </div>
-                <div className="relative">
-                  <Input className="h-10" disabled placeholder={t(`${p}.shopMemo`)} aria-label={t(`${p}.shopMemo`)} />
-                  <span className="absolute top-1/2 right-2 -translate-y-1/2"><Pending /></span>
-                </div>
+                <Input className="h-10" value={form.shopMemo} maxLength={2000} onChange={(e) => set('shopMemo', e.target.value)} placeholder={t(`${p}.shopMemo`)} aria-label={t(`${p}.shopMemo`)} />
               </>
             ) : (
-              <Input className="h-10" type="url" value={form.shop} onChange={(e) => set('shop', e.target.value)} placeholder={t(`${p}.linkPlaceholder`)} aria-label={t(`${p}.link`)} />
+              <Input className="h-10" type="url" value={form.url} onChange={(e) => set('url', e.target.value)} placeholder={t(`${p}.linkPlaceholder`)} aria-label={t(`${p}.link`)} />
             )}
             <p className="text-xs text-muted-foreground">{t(`${p}.sourceHint`)}</p>
           </div>
@@ -322,10 +372,7 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
       <Row label={t(`${p}.codeName`)} required>
         <div className="grid gap-2 sm:grid-cols-[160px_minmax(0,1fr)]">
           <Input className="h-10 font-bold" value={form.code} onChange={(e) => set('code', e.target.value)} placeholder="22001#" aria-label={t(`${p}.code`)} />
-          <div className="relative">
-            <Input className="h-10" disabled placeholder={t(`${p}.name`)} aria-label={t(`${p}.name`)} />
-            <span className="absolute top-1/2 right-2 -translate-y-1/2"><Pending /></span>
-          </div>
+          <Input className="h-10" value={form.name} maxLength={100} onChange={(e) => set('name', e.target.value)} placeholder={t(`${p}.name`)} aria-label={t(`${p}.name`)} />
         </div>
       </Row>
       <Row label={t(`${p}.options`)} sub={t(`${p}.optionsSub`)} required>
@@ -335,9 +382,7 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
             {form.sizes.map((v) => (
               <Chip key={v} removeLabel={t(`${p}.removeColor`, { name: v })} onRemove={() => set('sizes', form.sizes.filter((x) => x !== v))}>{v}</Chip>
             ))}
-            <form onSubmit={(e) => { e.preventDefault(); addSize() }}>
-              <Input className="h-9 w-24 border-dashed" value={sizeInput} onChange={(e) => setSizeInput(e.target.value)} onBlur={addSize} placeholder={t(`${p}.addValue`)} aria-label={t(`${p}.sizes`)} title={t(`${p}.sizeHint`)} />
-            </form>
+            <ValueInput upper label={t(`${p}.sizes`)} onAdd={addSizes} />
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <OptionName>{t(`${p}.colors`)}</OptionName>
@@ -351,15 +396,28 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
               <Input className="h-9 w-24 border-dashed" value={colorName} onChange={(e) => setColorName(e.target.value)} placeholder={t(`${p}.addValue`)} aria-label={t(`${p}.colorName`)} />
             </form>
           </div>
+          {form.groups.map((g, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-1.5">
+              <Input className="mr-1 h-9 w-28" value={g.name} maxLength={100} onChange={(e) => setGroup(i, { ...g, name: e.target.value })} placeholder={t(`${p}.optionName`)} aria-label={t(`${p}.optionName`)} />
+              {g.values.map((v) => (
+                <Chip key={v} removeLabel={t(`${p}.removeColor`, { name: v })} onRemove={() => setGroup(i, { ...g, values: g.values.filter((x) => x !== v) })}>{v}</Chip>
+              ))}
+              <ValueInput label={g.name || t(`${p}.optionName`)} onAdd={(vs) => setGroup(i, { ...g, values: [...g.values, ...vs.filter((v) => !g.values.includes(v))] })} />
+              <button type="button" onClick={() => setGroup(i, null)} aria-label={t(`${p}.removeOption`)} className="rounded p-1 text-muted-foreground hover:text-destructive">
+                <X className="size-4" />
+              </button>
+            </div>
+          ))}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5">
-              <button type="button" disabled className="h-9 rounded-lg border border-dashed px-3 text-[13px] text-muted-foreground">{t(`${p}.addOption`)}</button>
-              <Pending />
-            </span>
+            {form.groups.length < MAX_GROUPS && (
+              <button type="button" onClick={() => set('groups', [...form.groups, { name: '', values: [] }])} className="h-9 rounded-lg border border-dashed px-3 text-[13px] text-muted-foreground hover:bg-muted">
+                {t(`${p}.addOption`)}
+              </button>
+            )}
             {form.sizes.length > 0 && form.colors.length > 0 && (
               <span className="text-xs text-muted-foreground">
                 {t(`${p}.combosPre`)}
-                <b className="text-primary">{t(`${p}.combosCount`, { count: form.sizes.length * form.colors.length })}</b>
+                <b className="text-primary">{t(`${p}.combosCount`, { count: form.groups.reduce((n, g) => n * Math.max(g.values.length, 1), form.sizes.length * form.colors.length) })}</b>
                 {t(`${p}.combosPost`, { sizes: form.sizes.length, colors: form.colors.length })}
               </span>
             )}
@@ -368,19 +426,31 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
       </Row>
       <Row label={t(`${p}.unit`)} required>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg bg-muted p-1 opacity-60">
+          <div role="radiogroup" className="inline-flex rounded-lg bg-muted p-1">
             {UNITS.map((u) => (
-              <span key={u} className={cn('rounded-md px-3 py-1.5 text-[13px] font-semibold', u === 'pcs' ? 'bg-card text-primary' : 'text-muted-foreground')}>{t(`${p}.units.${u}`)}</span>
+              <button
+                key={u}
+                type="button"
+                role="radio"
+                aria-checked={form.unit === u}
+                onClick={() => set('unit', u)}
+                className={cn('rounded-md px-3 py-1.5 text-[13px] font-semibold', form.unit === u ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}
+              >
+                {t(`${p}.units.${u}`)}
+              </button>
             ))}
           </div>
-          <span className="text-xs text-muted-foreground">{t(`${p}.unitHint`)}</span>
-          <Pending />
+          {form.unit === 'box' ? (
+            <UnitInput className="w-36" before="1박스 =" after={t(`${p}.units.ea`)} inputMode="numeric" value={form.boxQuantity} onChange={(e) => set('boxQuantity', e.target.value.replace(/\D/g, ''))} aria-label={t(`${p}.boxQuantity`)} />
+          ) : (
+            <span className="text-xs text-muted-foreground">{t(`${p}.unitHint`)}</span>
+          )}
         </div>
       </Row>
       <Row label={t(`${p}.price`)} sub={t(`${p}.priceSub`)} required>
         <div className="flex items-center gap-2">
           <UnitInput className="w-40" before="¥" inputMode="decimal" value={form.price} onChange={(e) => set('price', e.target.value.replace(/[^\d.]/g, ''))} aria-label={t(`${p}.price`)} />
-          <span className="text-sm text-muted-foreground">{t(`${p}.pricePer`)}</span>
+          <span className="text-sm text-muted-foreground">{t(`${p}.pricePer`, { unit: t(`${p}.units.${form.unit as 'pcs'}`, { defaultValue: form.unit }) })}</span>
         </div>
       </Row>
       <Row label={t(`${p}.moqLead`)} sub={t(`${p}.optional`)}>
@@ -390,11 +460,11 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
         </div>
       </Row>
       <Row label={t(`${p}.status`)}>
-        <div role="radiogroup" className="flex gap-5 text-[13px]">
-          {([true, false] as const).map((v) => (
-            <label key={String(v)} className="flex items-center gap-1.5">
-              <input type="radio" className="accent-primary" checked={form.active === v} onChange={() => set('active', v)} />
-              {t(`${p}.statuses.${v ? 'on' : 'off'}`)}
+        <div role="radiogroup" className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
+          {STATUSES.map((v) => (
+            <label key={v} className="flex items-center gap-1.5">
+              <input type="radio" className="accent-primary" checked={form.status === v} onChange={() => set('status', v)} />
+              {t(`${p}.statuses.${v}`)}
             </label>
           ))}
         </div>
@@ -416,24 +486,54 @@ function ItemForm({ form, setForm, onReset }: { form: Form; setForm: (f: Form) =
 export default function SourcingItems() {
   const { t } = useTranslation()
   const { data: items = [] } = useSourcingItems(true)
+  const queryClient = useQueryClient()
+  const onError = useSourcingError()
+  const excelInput = useRef<HTMLInputElement>(null)
+  const [importing, setImporting] = useState(false)
   const [form, setForm] = useState<Form>(EMPTY)
   const [query, setQuery] = useState('')
   const [market, setMarket] = useState<string>('all')
   const [page, setPage] = useState(1)
 
   const q = query.trim().toLowerCase()
-  const rows = items.filter((i) => (market === 'all' || i.market === market) && (!q || [i.code, i.shop, i.market].some((v) => v.toLowerCase().includes(q))))
+  const rows = items.filter((i) => (market === 'all' || i.market === market) && (!q || [i.code, i.name, i.shop, i.market].some((v) => v?.toLowerCase().includes(q))))
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-  const edit = (i: SourcingItem) =>
-    setForm({ id: i.id, code: i.code, source: sourceOf(i.market), market: sourceOf(i.market) === 'market' ? i.market : MARKET_NAMES.wanjia, shop: i.shop, sizes: i.sizes, colors: i.colors, price: String(i.price), moq: String(i.moq), lead: i.lead ?? '', memo: i.memo ?? '', active: i.active, photos: i.photos, files: [] })
+  const edit = (i: SourcingItem) => setForm(toForm(i))
+
+  // 엑셀(.xlsx, 첫 시트 최대 100개) 일괄 등록. 한 줄이라도 틀리면 BE가 전부 등록하지 않는다
+  const importExcel = async (file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    setImporting(true)
+    const res = await postJson<{ items: unknown[] }>('/api/admin/purchase/products/import', body)
+    setImporting(false)
+    if (!res.ok) return onError(new Error(res.code))
+    await queryClient.invalidateQueries({ queryKey: ITEMS_KEY })
+    toast.success(t(`${p}.imported`, { count: res.data.items.length }))
+  }
 
   return (
     <div>
       <PageHead
         title={t(`${p}.title`)}
         desc={t(`${p}.desc`)}
-        actions={<Button variant="outline" onClick={() => toast(t('common.comingSoon'))}>{t(`${p}.excel`)}</Button>}
+        actions={
+          <>
+            <Button variant="outline" disabled={importing} onClick={() => excelInput.current?.click()} title={t(`${p}.excelHint`)}>{t(`${p}.excel`)}</Button>
+            <input
+              ref={excelInput}
+              type="file"
+              accept=".xlsx"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) importExcel(file)
+                e.target.value = ''
+              }}
+            />
+          </>
+        }
       />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <ItemForm key={form.id ?? 'new'} form={form} setForm={setForm} onReset={() => setForm(EMPTY)} />
@@ -472,8 +572,10 @@ export default function SourcingItems() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm">
                       <b className="mr-1.5">{i.code}</b>
-                      <span className="text-xs text-muted-foreground">{marketLabel(t, i.market)} · {i.shop}</span>
+                      {i.name && <span className="mr-1.5">{i.name}</span>}
+                      <span className="text-xs text-muted-foreground">{legacySource(i) === 'market' ? `${marketLabel(t, i.market)} · ${i.shop}` : t(`${p}.sources.${legacySource(i)}`)}</span>
                       {!i.active && <Badge variant="secondary" className="ml-1.5">{t(`${p}.inactive`)}</Badge>}
+                      {i.active && i.soldOut && <Badge variant="warning" className="ml-1.5">{t(`${p}.soldOutBadge`)}</Badge>}
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
                       {i.colors.map((c) => c.name).join(' · ')} / {i.sizes.join(' ')}

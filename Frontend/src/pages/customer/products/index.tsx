@@ -4,49 +4,44 @@ import { useTranslation } from 'react-i18next'
 import { FilterChips } from '@/components/filter-chips'
 import { SearchInput } from '@/components/form/search-input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { categoryLabel } from '@/lib/categories'
+import { useOemProducts, type OemProduct } from '@/lib/oem'
 import { cn } from '@/lib/utils'
-import { factories } from '@/mocks/factories'
-import { PRODUCT_CATEGORIES, products, type Product, type ProductCategory } from '@/mocks/products'
 import { ProductCard, ProductTable } from './product-card'
 import { ProductTabs } from './tabs'
 
 const SORTS = ['recent', 'runs', 'priceLow'] as const
 type Sort = (typeof SORTS)[number]
 
-const COMPARE: Record<Sort, (a: Product, b: Product) => number> = {
-  recent: (a, b) => b.lastMadeAt.localeCompare(a.lastMadeAt),
+// 제작 전(최근 제작일 없음)은 등록일로, 단가 미정은 맨 뒤로
+const COMPARE: Record<Sort, (a: OemProduct, b: OemProduct) => number> = {
+  recent: (a, b) => (b.lastMadeAt ?? b.createdAt).localeCompare(a.lastMadeAt ?? a.createdAt),
   runs: (a, b) => b.runs - a.runs,
-  priceLow: (a, b) => a.unitPrice - b.unitPrice,
+  priceLow: (a, b) => Number(a.unitPrice ?? Infinity) - Number(b.unitPrice ?? Infinity),
 }
 
 const triggerClass = 'h-10 bg-card px-3 data-[size=default]:h-10'
 
 export default function Products() {
   const { t } = useTranslation()
-  const [category, setCategory] = useState<ProductCategory | 'all'>('all')
-  const [factory, setFactory] = useState('all')
+  const { data: products = [], isPending } = useOemProducts()
+  const [category, setCategory] = useState('all')
   const [sort, setSort] = useState<Sort>('recent')
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'grid' | 'list'>('grid')
 
   const q = query.trim().toLowerCase()
-  // 칩 개수는 공장, 검색 조건을 반영한다
-  const matched = products
-    .filter((p) => factory === 'all' || p.factoryId === factory)
-    .filter((p) => !q || p.name.toLowerCase().includes(q))
+  // 칩 개수는 검색 조건을 반영한다. 칩은 내 제품에 있는 카테고리만
+  const matched = products.filter((p) => !q || p.name.toLowerCase().includes(q))
   const rows = matched.filter((p) => category === 'all' || p.category === category).sort(COMPARE[sort])
 
   const categoryOptions = [
     { value: 'all' as const, label: t('products.categories.all'), count: matched.length },
-    ...PRODUCT_CATEGORIES.map((c) => ({
+    ...[...new Set(products.map((p) => p.category))].map((c) => ({
       value: c,
-      label: t(`products.categories.${c}`),
+      label: categoryLabel(c),
       count: matched.filter((p) => p.category === c).length,
     })),
-  ]
-  const factoryItems = [
-    { value: 'all', label: t('products.allFactories') },
-    ...factories.map((f) => ({ value: f.id, label: f.name })),
   ]
   const sortItems = SORTS.map((s) => ({ value: s, label: t(`products.sort.${s}`) }))
 
@@ -90,18 +85,6 @@ export default function Products() {
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <FilterChips options={categoryOptions} value={category} onChange={setCategory} />
         <div className="grid grid-cols-2 gap-2 sm:flex">
-          <Select items={factoryItems} value={factory} onValueChange={(v) => setFactory(v ?? 'all')}>
-            <SelectTrigger className={triggerClass} aria-label={t('products.allFactories')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {factoryItems.map((f) => (
-                <SelectItem key={f.value} value={f.value}>
-                  {f.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           <Select items={sortItems} value={sort} onValueChange={(v) => setSort((v as Sort) ?? 'recent')}>
             <SelectTrigger className={triggerClass} aria-label={t('products.sort.recent')}>
               <SelectValue />
@@ -128,8 +111,8 @@ export default function Products() {
         {t('products.notice')}
       </p>
 
-      {rows.length === 0 ? (
-        <p className="rounded-2xl bg-card py-16 text-center text-sm text-muted-foreground ring-1 ring-border">{t('products.empty')}</p>
+      {isPending ? null : rows.length === 0 ? (
+        <p className="rounded-2xl bg-card py-16 text-center text-sm text-muted-foreground ring-1 ring-border">{t(products.length ? 'products.empty' : 'products.none')}</p>
       ) : view === 'grid' ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {rows.map((p) => (

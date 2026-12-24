@@ -1,14 +1,14 @@
-import { Download, FileText, Trash2, Upload } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Trash2, Upload } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { FilePicker } from '@/components/file-picker'
+import { FilePreview } from '@/components/file-preview'
 import { toast } from 'sonner'
 import { ask } from '@/components/ui/ask'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { download } from '@/lib/download'
 import { day, num, yuan } from '@/lib/format'
-import { factoryLabel, fileUrl, useOrderActions, type OrderDetail } from '@/lib/orders'
+import { benFileGroups, factoryLabel, fileUrl, useOrderActions, type OrderDetail } from '@/lib/orders'
 import { cn } from '@/lib/utils'
 import { categoryLabel } from '@/lib/categories'
 import { optionLabel } from '@/lib/options'
@@ -126,12 +126,23 @@ export function RequestTab({ order }: { order: OrderDetail }) {
   )
 }
 
-/** 접수 때 올린 첨부. 검토·보완 중에는 더 올리거나 지울 수 있다 (BE 규칙) */
+
+/** 첨부 파일: BEN 자료는 종류별로, 내가 보낸 것은 따로 나눠 미리보기로 보여 준다. 내가 보낸 파일은 검토·보완 중에 더 올리거나 지울 수 있다 (BE 규칙) */
 export function FilesTab({ order }: { order: OrderDetail }) {
   const { t } = useTranslation()
   const { upload, removeFile } = useOrderActions()
   const [busy, setBusy] = useState(false)
   const open = order.status === 'pending' || order.status === 'needs_info'
+  // 업무 카드 버튼(#QC 등)으로 들어오면 그 칸으로 가서 테두리로 표시한다. 파일이 없어도 빈 칸을 보여 준다
+  const target = useLocation().hash.slice(1)
+  useEffect(() => {
+    if (target) document.getElementById(target)?.scrollIntoView()
+  }, [target])
+  const mine = order.files.filter((f) => f.uploadedBy === 'CUSTOMER')
+  const groups = [
+    ...benFileGroups(order).map((g) => ({ key: g.kind as string, title: t(`orderDetail.fileKinds.${g.label}`), files: g.files })),
+    { key: 'mine', title: t('orderDetail.myFiles'), files: mine },
+  ].filter((g) => g.files.length > 0 || g.key === target)
 
   const add = async (files: File[]) => {
     setBusy(true)
@@ -153,7 +164,7 @@ export function FilesTab({ order }: { order: OrderDetail }) {
         <>
           <FilePicker
             accept="application/pdf,image/jpeg,image/png,image/webp"
-            room={10 - order.files.length}
+            room={10 - mine.length}
             disabled={busy}
             onFiles={add}
             className={buttonVariants({ variant: 'outline' })}
@@ -162,25 +173,37 @@ export function FilesTab({ order }: { order: OrderDetail }) {
           </FilePicker>
         </>
       )}
-      {order.files.length === 0 ? (
+      {groups.length === 0 ? (
         <Empty>{t('orderDetail.noFiles')}</Empty>
       ) : (
-        <ul className={cn(box, 'divide-y divide-divider')}>
-          {order.files.map((f) => (
-            <li key={f.id} className="flex items-center gap-3 px-5 py-3.5">
-              <FileText className="size-5 shrink-0 text-subtle-foreground" />
-              <div className="min-w-0 flex-1 truncate text-sm font-semibold">{f.name}</div>
-              <Button variant="outline" size="sm" onClick={() => download(fileUrl(order.id, f.id))}>
-                <Download /> {t('factories.download')}
-              </Button>
-              {open && (
-                <Button variant="outline" size="sm" disabled={busy} aria-label={t('newOrder.fields.deleteFile', { name: f.name })} onClick={() => remove(f.id, f.name)}>
-                  <Trash2 />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+        groups.map((g) => (
+          <section key={g.key} id={g.key} className={cn(box, 'scroll-mt-24 space-y-3 p-5', g.key === target && 'ring-2 ring-primary')}>
+            <h3 className="text-[15px] font-bold">
+              {g.title}{' '}
+              <span className="font-normal text-muted-foreground tabular-nums">{g.files.length}</span>
+            </h3>
+            {g.files.length === 0 && <p className="text-sm text-muted-foreground">{t('orderDetail.noGroupFiles')}</p>}
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3 empty:hidden">
+              {g.files.map((f) => (
+                <div key={f.id} className="relative min-w-0">
+                  <FilePreview name={f.name} type={f.type} url={fileUrl(order.id, f.id)} />
+                  {open && g.key === 'mine' && (
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      disabled={busy}
+                      aria-label={t('newOrder.fields.deleteFile', { name: f.name })}
+                      onClick={() => remove(f.id, f.name)}
+                      className="absolute top-1.5 right-1.5 bg-card dark:bg-card"
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        ))
       )}
     </div>
   )

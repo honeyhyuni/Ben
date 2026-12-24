@@ -244,9 +244,8 @@ export default function IncomingOrders() {
         <p className={cn(panel, 'py-16 text-center text-sm text-muted-foreground')}>{t(`${p}.empty`)}</p>
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-          <div className="space-y-3 lg:sticky lg:top-20">
-          {/* 카드 목록만 스크롤. 쪽이나 조건이 바뀌면 key로 새로 그려 맨 위부터 보인다. 안쪽 여백은 선택 테두리가 잘리지 않게 */}
-          <ul key={`${tab}-${kind}-${page}`} className="-m-1 max-h-[60svh] space-y-2.5 overflow-y-auto p-1 lg:max-h-[calc(100svh-19rem)]">
+          <div className="space-y-3">
+          <ul className="space-y-2.5">
             {rows.map((o) => {
               const qty = totalQty(o)
               return (
@@ -278,7 +277,8 @@ export default function IncomingOrders() {
           </ul>
           <Pager page={page} total={data?.total ?? 0} pageSize={PAGE_SIZE} onChange={(n) => { setPage(n); setSelectedId(undefined) }} />
           </div>
-          {selected && <Detail selected={selected} rows={rows} onDone={() => setSelectedId(undefined)} />}
+          {/* 아래쪽 카드를 눌러도 상세가 바로 보이게 따라온다 */}
+          <div className="min-w-0 lg:sticky lg:top-20">{selected && <Detail selected={selected} rows={rows} onDone={() => setSelectedId(undefined)} />}</div>
         </div>
       )}
     </div>

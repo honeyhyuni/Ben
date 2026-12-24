@@ -30,6 +30,10 @@ export type ApiOrder = {
   oemProductId: string | null
   shipDate: string | null
   qcRequested: boolean
+  /** 고객에게 공개한 BEN 자료의 종류 */
+  publicFileKinds: BenFileKind[]
+  /** 사입 총 수량 */
+  totalQuantity?: number
   createdAt: string
   updatedAt: string
   customerName?: string
@@ -61,9 +65,18 @@ export type OrderDetails = {
 }
 
 export type OrderEvent = { id: string; action: string; stage: OrderStep; status: WorkflowStatus; version: number; message: string | null; createdAt: string; actorId?: string }
-export type OrderFile = { id: string; name: string; type: string }
-/** 사입 오더는 결제 원본(품목·금액)이 같이 온다 */
-export type OrderDetail = ApiOrder & { history: OrderEvent[]; files: OrderFile[]; purchase: (PurchaseOrder & { items: PurchaseOrderItem[] }) | null }
+/** BEN이 올리는 자료 종류. 고객 업무 카드의 버튼 하나와 짝이다 */
+export type BenFileKind = 'SAMPLE' | 'QC' | 'CUSTOMS_INVOICE' | 'CLOSING'
+/** current: 교체되지 않은 최신 파일. visible: 고객에게 공개 (BEN 파일만) */
+export type OrderFile = { id: string; name: string; type: string; current: boolean; visible: boolean; createdAt: string } & (
+  | { uploadedBy: 'CUSTOMER'; category: 'REQUEST' }
+  | { uploadedBy: 'ADMIN'; category: BenFileKind }
+)
+/** 관리자 진행 관리. 저장할 때 읽은 revision을 돌려보낸다. 다르면 409 REVISION_CONFLICT */
+export type OrderAmounts = { sampleFee: string; deposit: string; balance: string }
+export type OrderManagement = { revision: number; checklist: { label: string; checked: boolean }[]; amounts?: OrderAmounts }
+/** 사입 오더는 결제 원본(품목·금액)이 같이 온다. management는 관리자 응답에만 있다 */
+export type OrderDetail = ApiOrder & { management?: OrderManagement; history: OrderEvent[]; files: OrderFile[]; purchase: (PurchaseOrder & { items: PurchaseOrderItem[] }) | null }
 
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number }
 /** 서버가 계산하는 조건 (BE docs/orders-api.md). 한 오더가 여러 조건에 들 수 있다 */
@@ -144,6 +157,19 @@ export function useOrderActions() {
       body.append('file', file)
       return done(await postJson<OrderFile>(`/api/orders/${id}/files`, body))
     },
+    /** BEN 자료 올리기 (진행 중만). 올린 직후는 비공개. replacesId를 주면 그 파일을 교체한다 */
+    uploadBen: async (id: string, category: BenFileKind, file: File, replacesId?: string) => {
+      const body = new FormData()
+      body.append('file', file)
+      body.append('category', category)
+      if (replacesId) body.append('replacesId', replacesId)
+      return done(await postJson<OrderFile>(`/api/admin/orders/${id}/files`, body))
+    },
+    manage: async (o: OrderDetail, patch: Partial<Pick<OrderManagement, 'checklist' | 'amounts'>>) =>
+      done(await patchJson<OrderManagement>(`/api/admin/orders/${o.id}/management`, { ...patch, expectedRevision: o.management?.revision ?? 0 })),
+    /** BEN 자료 공개·비공개. BE가 종류 단위로 바꾼다 */
+    publishBen: async (id: string, category: BenFileKind, visible: boolean) =>
+      done(await patchJson<{ count: number }>(`/api/admin/orders/${id}/files`, { category, visible })),
   }
 }
 
@@ -153,6 +179,19 @@ export function shortCode(code: string) {
   // ponytail: BE가 짧은 번호(BEN-2026-0001)를 주면 이 줄만 지운다
   return m ? `${m[1]}-${m[2].toUpperCase()}` : code
 }
+
+const BEN_KINDS: Record<OrderKind, BenFileKind[]> = {
+  production: ['SAMPLE', 'QC', 'CUSTOMS_INVOICE', 'CLOSING'],
+  purchase: ['QC', 'CUSTOMS_INVOICE', 'CLOSING'],
+  logistics: ['CUSTOMS_INVOICE', 'CLOSING'],
+}
+/** BEN 자료를 종류별 칸으로. label은 orderDetail.fileKinds의 키 (사입은 QC를 검품이라 부른다) */
+export const benFileGroups = (o: OrderDetail) =>
+  BEN_KINDS[o.kind].map((kind) => ({
+    kind,
+    label: kind === 'QC' && o.kind === 'purchase' ? ('INSPECTION' as const) : kind,
+    files: o.files.filter((f) => f.uploadedBy === 'ADMIN' && f.category === kind && f.current),
+  }))
 
 export const fileUrl = (orderId: string, fileId: string, admin = false) => `${base(admin)}/${orderId}/files/${fileId}`
 

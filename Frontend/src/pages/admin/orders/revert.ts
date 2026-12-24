@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { ask } from '@/components/ui/ask'
-import { shortCode, useOrderActions, type ApiOrder } from '@/lib/orders'
+import { getJson } from '@/lib/api'
+import { shortCode, useOrderActions, type ApiOrder, type OrderDetail } from '@/lib/orders'
 import { STAGE_RULES } from '../schema'
 
 /**
@@ -27,9 +28,29 @@ export function useRevert() {
   }
 }
 
+/** 출고 바로 앞 단계 (생산·사입은 검품, 물류는 확인) */
+export const beforeOutbound = (o: ApiOrder) => o.status === 'active' && o.steps[o.step + 1] === 'outbound'
+
+const CHECKLIST = {
+  production: ['REPORT', 'QC', 'ISSUE', 'BALANCE'],
+  purchase: ['REPORT', 'QC', 'ISSUE'], // 사입은 접수 때 결제가 끝나 잔금이 없다
+  logistics: ['REPORT', 'ISSUE'],
+} as const
+
+/** 출고 전 체크리스트. QC만 파일로 판단하고 나머지는 management.checklist에 키로 저장한 체크 */
+export const checklistOf = (o: OrderDetail) =>
+  CHECKLIST[o.kind].map((key) => ({
+    key,
+    auto: key === 'QC',
+    done:
+      key === 'QC'
+        ? o.files.some((f) => f.category === 'QC' && f.current)
+        : !!o.management?.checklist.some((c) => c.label === key && c.checked),
+  }))
+
 /**
  * 다음 단계로 한 칸 넘기기. 마지막 단계에서는 완료 (완료하면 되돌릴 수 없다).
- * 단계 규칙(STAGE_RULES)에 맞지 않으면 넘기지 않고, 알림을 띄운다. 칸이 있는 상세 화면은 onMissing으로
+ * 출고로 넘길 때는 체크리스트를 새로 읽어 모두 끝났는지 본다. 단계 규칙(STAGE_RULES)에 맞지 않으면 넘기지 않고, 알림을 띄운다. 칸이 있는 상세 화면은 onMissing으로
  * 빠진 칸별 문구(번역 키)를 받아 칸 아래에 보여 주고, 목록에서는 알림의 버튼으로 오더를 연다
  */
 export function useAdvance(onMissing?: (o: ApiOrder, errors: Record<string, string>) => void) {
@@ -46,6 +67,16 @@ export function useAdvance(onMissing?: (o: ApiOrder, errors: Record<string, stri
         action: onMissing ? undefined : { label: t('adminPages.orders.openOrder'), onClick: () => navigate(`/admin/orders/${o.id}`) },
       })
       return onMissing?.(o, Object.fromEntries(bad.issues.map((i) => [i.path.join('.'), i.message])))
+    }
+    if (beforeOutbound(o)) {
+      // 목록에는 체크리스트가 없고, 상세 화면의 값은 오래됐을 수 있다
+      const res = await getJson<OrderDetail>(`/api/admin/orders/${o.id}`)
+      if (!res.ok || !res.data) return void toast.error(t('order.errors.default'))
+      const left = checklistOf(res.data).filter((i) => !i.done)
+      if (left.length)
+        return void toast.error(t('adminPages.orderDetail.checklist.left', { count: left.length }), {
+          action: onMissing ? undefined : { label: t('adminPages.orders.openOrder'), onClick: () => navigate(`/admin/orders/${o.id}`) },
+        })
     }
     const last = o.step === o.steps.length - 1
     const step = last ? t('adminPages.orders.completeStep') : t(`adminPages.steps.${o.steps[o.step + 1]}`)

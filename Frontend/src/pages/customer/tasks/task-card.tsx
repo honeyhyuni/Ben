@@ -4,7 +4,7 @@ import { KindBadge } from '@/components/order/kind-badge'
 import { OrderProgress } from '@/components/order/order-progress'
 import { OrderStatusBadge } from '@/components/order/order-status-badge'
 import { ReviewingNotice } from '@/components/order/reviewing-notice'
-import { day, num } from '@/lib/format'
+import { day, kstDate, num } from '@/lib/format'
 import { badgeOf, factoryLabel, isDelayed, shortCode, totalQty, type ApiOrder } from '@/lib/orders'
 import { cn } from '@/lib/utils'
 import { TaskActions } from './task-actions'
@@ -30,6 +30,13 @@ export function TaskCard({ order: o }: { order: ApiOrder }) {
   const active = o.status === 'active'
   const delayed = isDelayed(o)
   const qty = totalQty(o)
+  const [, month, date] = kstDate(o.createdAt).split('-').map(Number)
+  // 종류마다 보여 주는 것이 다르다 (최종 시안 7번). 물류는 오더 이름만
+  const meta = {
+    production: [factoryLabel(o.details.factory), o.productName, qty ? t('units.pcs', { qty: num(qty) }) : undefined],
+    purchase: [t('tasks.purchaseTitle', { month, date }), o.totalQuantity ? t('tasks.totalQty', { qty: num(o.totalQuantity) }) : undefined],
+    logistics: [o.productName],
+  }[o.kind]
 
   const stageTitle = active ? t(`tasks.stage.${o.stage}`) : reviewing ? t('tasks.stage.reviewing') : t(`order.status.${badgeOf(o)}`)
 
@@ -55,7 +62,7 @@ export function TaskCard({ order: o }: { order: ApiOrder }) {
               </Link>
               <OrderStatusBadge status={badgeOf(o)} />
             </div>
-            <MetaLine items={[factoryLabel(o.details.supplier ?? o.details.factory), o.kind === 'purchase' ? t('order.purchaseName') : o.productName, qty ? t('units.pcs', { qty: num(qty) }) : undefined]} />
+            <MetaLine items={meta} />
             <div className="text-[13px] text-muted-foreground">
               {o.details.dueDate && t(reviewing ? 'tasks.requestedArrival' : 'tasks.due', { date: day(o.details.dueDate) })}
             </div>
@@ -69,7 +76,7 @@ export function TaskCard({ order: o }: { order: ApiOrder }) {
                 <div className="mt-1 text-xs text-muted-foreground">
                   {t('tasks.progress')} <span className="text-lg font-bold text-foreground tabular-nums">{o.progress}%</span>
                 </div>
-                <div className="mt-1.5 ml-auto h-1 w-40 overflow-hidden rounded-full bg-border">
+                <div className="mt-1.5 ml-auto h-[5px] w-44 overflow-hidden rounded-full bg-border">
                   <div className={cn('h-full rounded-full', delayed ? 'bg-destructive' : 'bg-primary')} style={{ width: `${o.progress}%` }} />
                 </div>
               </>

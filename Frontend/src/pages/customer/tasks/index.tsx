@@ -24,9 +24,9 @@ export default function Tasks() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-10 gap-y-3">
         <h1 className="text-[22px] font-bold">{t('nav.tasks')}</h1>
-        <KindTabs value={kind} onChange={setKind} />
+        <KindTabs value={kind} onChange={setKind} className="sm:*:px-4.5" />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

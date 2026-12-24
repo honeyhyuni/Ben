@@ -14,6 +14,7 @@ type Props = {
   size?: 'sm' | 'lg'
 }
 
+/** lg는 sm부터 종류(단계 수)와 상관없이 처음과 끝 점의 자리가 같다 (최종 시안 7번) */
 export function OrderProgress({ current, kind = 'production', delayed = false, size = 'sm' }: Props) {
   const steps = KIND_STEPS[kind]
   const { t } = useTranslation()
@@ -24,24 +25,24 @@ export function OrderProgress({ current, kind = 'production', delayed = false, s
   const activeText = delayed ? 'text-destructive' : 'text-primary'
 
   return (
-    <ol className={cn('flex w-full', lg ? 'min-w-[280px] sm:min-w-[420px]' : 'min-w-80')}>
+    <ol className={cn('flex w-full', lg ? 'min-w-[280px] sm:min-w-[448px] xl:pr-18 xl:pl-7' : 'min-w-80')}>
       {steps.map((step, i) => {
         const done = i < current
         const active = i === current
 
         return (
-          <li key={step} className={cn('relative flex flex-1 flex-col items-center', lg ? 'gap-2' : 'gap-1.5')}>
+          <li key={step} className={cn('relative flex flex-1 flex-col items-center', lg ? 'gap-2 sm:items-start sm:last:flex-none' : 'gap-1.5')}>
             {/* 다음 단계로 이어지는 선 */}
             {i < steps.length - 1 && (
               <span
                 aria-hidden
-                className={cn('absolute left-1/2 h-0.5 w-full', lg ? 'top-[11px]' : 'top-[5px]', done ? line : 'bg-border')}
+                className={cn('absolute left-1/2 h-0.5 w-full', lg ? 'top-[11px] sm:left-8' : 'top-[5px]', done ? line : 'bg-border')}
               />
             )}
             <span
               className={cn(
                 'relative flex items-center justify-center rounded-full border-2',
-                lg ? 'size-6' : 'size-3',
+                lg ? 'size-6 sm:ml-5' : 'size-3',
                 done && filled,
                 active && cn(ring, 'bg-card'),
                 !done && !active && 'border-border bg-card',
@@ -52,7 +53,7 @@ export function OrderProgress({ current, kind = 'production', delayed = false, s
             </span>
             <span
               className={cn(
-                lg ? 'text-[10px] sm:text-xs' : 'text-[11px]',
+                lg ? 'text-[10px] sm:w-16 sm:text-center sm:text-xs' : 'text-[11px]',
                 done && (lg ? 'text-foreground' : 'text-muted-foreground'),
                 active && cn('font-bold', activeText),
                 !done && !active && 'text-subtle-foreground',

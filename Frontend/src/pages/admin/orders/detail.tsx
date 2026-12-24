@@ -20,8 +20,11 @@ import { useCustomerNames, useManagers } from '../customers/data'
 import { assignSchema, qcSchema, quoteSchema, shipDateSchema } from '../schema'
 import { panel } from '../styles'
 import { FormPick, Panel } from '../ui'
+import { Amounts } from './amounts'
 import { Attachments } from './attachments'
-import { canRevert, useAdvance, useRejectRestore, useRevert } from './revert'
+import { BenFiles } from './ben-files'
+import { Checklist } from './checklist'
+import { beforeOutbound, canRevert, checklistOf, useAdvance, useRejectRestore, useRevert } from './revert'
 
 const p = 'adminPages.orderDetail'
 
@@ -192,6 +195,8 @@ export default function AdminOrderDetail() {
   }
   const badge = badgeOf(order)
   const active = order.status === 'active'
+  const customerFiles = order.files.filter((f) => f.uploadedBy === 'CUSTOMER')
+  const left = beforeOutbound(order) ? checklistOf(order).filter((i) => !i.done).length : 0
   const last = order.step === order.steps.length - 1
   const next = last ? t('adminPages.orders.completeStep') : t(`adminPages.steps.${order.steps[order.step + 1]}`)
   const qty = order.purchase ? order.purchase.items.reduce((s, i) => s + i.quantity, 0) : totalQty(order)
@@ -230,21 +235,26 @@ export default function AdminOrderDetail() {
             </div>
           </div>
           {(active || order.status === 'rejected') && (
-            <div className="flex gap-2">
-              <Button variant="outline" className={cn(active && 'text-destructive')} onClick={() => rejectRestore(order)}>
-                {t(`adminPages.orders.${active ? 'reject' : 'restore'}`)}
-              </Button>
-              {canRevert(order) && (
-                <Button variant="outline" onClick={() => revert(order)}>
-                  {t(`${p}.prevStep`, { step: t(`adminPages.steps.${order.steps[order.step - 1]}`) })}
+            <div className="space-y-1.5">
+              <div className="flex gap-2">
+                <Button variant="outline" className={cn(active && 'text-destructive')} onClick={() => rejectRestore(order)}>
+                  {t(`adminPages.orders.${active ? 'reject' : 'restore'}`)}
                 </Button>
-              )}
-              {active && <Button onClick={() => advance(order)}>{last ? t('adminPages.orders.completeStep') : t(`${p}.nextStep`, { step: next })}</Button>}
+                {canRevert(order) && (
+                  <Button variant="outline" onClick={() => revert(order)}>
+                    {t(`${p}.prevStep`, { step: t(`adminPages.steps.${order.steps[order.step - 1]}`) })}
+                  </Button>
+                )}
+                {active && <Button onClick={() => advance(order)}>{last ? t('adminPages.orders.completeStep') : t(`${p}.nextStep`, { step: next })}</Button>}
+              </div>
+              {left > 0 && <p className="text-right text-xs text-warning">{t(`${p}.checklist.left`, { count: left })}</p>}
             </div>
           )}
         </div>
         <Timeline order={order} delayed={badge === 'delayed'} />
       </section>
+
+      {beforeOutbound(order) && <Checklist order={order} />}
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-4">
@@ -255,17 +265,22 @@ export default function AdminOrderDetail() {
             <RequestTab order={order} />
           </Panel>
           <Panel title={t(`${p}.files`)}>
-            {order.files.length === 0 ? (
+            {customerFiles.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">{t(`${p}.noFiles`)}</p>
             ) : (
-              <Attachments orderId={order.id} files={order.files} />
+              <Attachments orderId={order.id} files={customerFiles} />
             )}
           </Panel>
-          <Panel title={t(`${p}.amount`)} action={<Link to="/admin/deposit" className="text-[13px] font-semibold text-primary hover:underline">{t(`${p}.depositLink`)} ›</Link>}>
-            <div className="flex items-center justify-between">
-              <b>{t(`${p}.total`)}</b>
-              <span className="text-2xl font-extrabold tabular-nums">{amount ? `${Number(amount).toLocaleString('ko-KR')} ${t('adminPages.yuanUnit')}` : t('adminPages.tbd')}</span>
-            </div>
+          <BenFiles order={order} />
+          <Panel title={t(order.kind === 'production' ? `${p}.amounts.title` : `${p}.amount`)} action={<Link to="/admin/deposit" className="text-[13px] font-semibold text-primary hover:underline">{t(`${p}.depositLink`)} ›</Link>}>
+            {order.kind === 'production' ? (
+              <Amounts key={JSON.stringify(order.management?.amounts)} order={order} />
+            ) : (
+              <div className="flex items-center justify-between">
+                <b>{t(`${p}.total`)}</b>
+                <span className="text-2xl font-extrabold tabular-nums">{amount ? `${Number(amount).toLocaleString('ko-KR')} ${t('adminPages.yuanUnit')}` : t('adminPages.tbd')}</span>
+              </div>
+            )}
           </Panel>
         </div>
 

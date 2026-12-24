@@ -41,6 +41,13 @@ export type ConfirmForm = z.infer<typeof confirmSchema>
 
 export const assignSchema = z.object({ managerId: picked('manager'), assistantId: z.string() })
 export const quoteSchema = z.object({ quote: amount })
+/** 0도 되는 금액. 비우면 0 */
+const fee = z
+  .string()
+  .overwrite((s) => s.replaceAll(',', '').trim() || '0')
+  .regex(/^(0|[1-9]\d{0,12})(\.\d{1,2})?$/, v('fee'))
+/** 발주 금액. BE는 세 값을 함께 받는다 */
+export const amountsSchema = z.object({ sampleFee: fee, deposit: fee, balance: fee })
 /** 출고 예정일: 오늘부터. 비우면 예정일을 지운다 */
 export const shipDateSchema = z.object({ shipDate: z.union([z.literal(''), date.refine((d) => d >= kstDate(), 'validation.dueDateFuture')]) })
 export const qcSchema = z.object({ message: required(500, v('message')) })

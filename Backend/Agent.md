@@ -296,3 +296,5 @@ CloudFront `ben/*` 전체에 신뢰 키 그룹을 적용한 후 `S3_DOMAIN_PREFI
 
 ## PR #39 운영 연동
 0026_order_management 적용 후 배포. 사입 dueDate는 purchase_orders와 order_detail_payloads 뷰로 공유. 관리자 자료는 기본 비공개, 교체 이력 보존. 목록·상세·다운로드와 고객 첨부 삭제에 공개 범위 적용. 관리자 내부 정보는 order_management 별도 revision으로 관리. 분할 금액은 예치금과 독립. 재무 rate, 원화, cbm 선택 필드와 엑셀 지원. docs/orders-api.md, purchase-api.md, operations-api.md 참고.
+
+PR #41 관리자 파일 삭제는 DELETE /api/admin/orders/{id}/files/{fileId}. 현재 관리자 파일만 대상으로 주문 잠금과 활동 기록을 같은 트랜잭션에서 처리하고 커밋 후 저장소 정리. 이전 버전과 고객 파일은 보존. DB 변경 없음.

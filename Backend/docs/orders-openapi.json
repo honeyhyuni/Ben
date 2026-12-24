@@ -1258,6 +1258,59 @@
             "description": "상태 또는 버전 충돌"
           }
         }
+      },
+      "delete": {
+        "summary": "관리자가 올린 현재 파일 한 건 삭제 및 활동 기록",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "fileId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "삭제 완료 후 주문 상세 및 목록 재조회",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자 권한 필요"
+          },
+          "404": {
+            "description": "다른 주문 파일, 고객 원본, 이전 버전 또는 없는 파일"
+          }
+        }
       }
     },
     "/api/admin/oem/products": {

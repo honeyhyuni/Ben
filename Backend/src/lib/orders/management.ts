@@ -96,3 +96,22 @@ export function publish(id:string,actor:AuthContext,input:z.infer<typeof publica
     return {...input,count:updated.length};
   });
 }
+
+export async function deleteAdminFile(id: string, fileId: string, actor: AuthContext) {
+  const removed = await getDb().transaction(async (tx) => {
+    const order = await lock(tx, id, actor);
+    const [file] = await tx.delete(files).where(and(
+      eq(files.orderId, id),
+      eq(files.id, fileId),
+      eq(files.uploadedBy, "ADMIN"),
+      eq(files.current, true),
+    )).returning();
+    if (!file) throw new AppError(404, "FILE_NOT_FOUND", "삭제할 관리자 파일을 찾을 수 없습니다.");
+    await audit(tx, actor.userId, "ORDER", "관리자 첨부파일 삭제", id, undefined, {
+      fileId, category: file.category, revision: file.revision, visible: file.visible,
+    }, order.accountId);
+    return file;
+  });
+  await cleanupObject(removed.objectKey);
+  return { id: fileId, category: removed.category, deleted: true };
+}

@@ -124,3 +124,7 @@ URL은 기존 `POST /api/admin/orders/{id}/actions`를 사용한다. ADMIN/SUPER
 {"expectedRevision":0,"memo":"내부 메모","checklist":[{"label":"포장 확인","checked":true}],"amounts":{"sampleFee":"10","deposit":"30","balance":"60"},"issue":{"action":"open","text":"포장 확인 필요"},"dueDate":"2027-02-01"}
 ```
 - 해결은 issue에 {"action":"resolve","id":"이슈 UUID","resolution":"완료 사유"} 사용. dueDate는 사입만 가능하며 null로 해제. 금액은 CNY 기록 전용이며 결제·예치금·진행 단계에 영향 없음. 고객 응답에 management 미포함. 고객 홈 productNameCode 추가.
+
+### 관리자 자료 삭제 (#41)
+DELETE /api/admin/orders/{id}/files/{fileId} — 본문 없음. ADMIN/SUPER_ADMIN이 해당 오더의 uploadedBy=ADMIN, current=true 파일만 삭제. 공개 중인 자료도 삭제 가능. 공개 해제와 동일하게 주문 상태 제한 없음. 고객 원본·다른 주문 파일·과거 버전·재삭제는 404. 이전 버전은 자동 복구하지 않음.
+200 응답 예시 `{"id":"파일 UUID","category":"QC","deleted":true}`. 성공 후 상세와 목록 재조회. 마지막 공개 파일 삭제 시 publicFileKinds에서 해당 종류 제외. 활동 기록에 삭제자, 주문, 파일 ID, 종류, 버전, 공개 여부 저장.
